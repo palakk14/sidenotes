@@ -19,10 +19,13 @@ function Heart({ variant }: { variant: keyof typeof hearts }) {
   );
 }
 
+const captions = { lamp: "my cozy corner", desk: "late night code", diary: "dear diary…" };
+
 function Polaroid({ name, description }: { name: Exclude<keyof typeof hearts, "home">; description: string }) {
   return (
-    <figure className={`polaroid ${name}`} aria-label={description}>
+    <figure className={`polaroid ${name}`} aria-label={description} tabIndex={0}>
       <div className="photo" />
+      <figcaption>{captions[name]}</figcaption>
       <Heart variant={name} />
     </figure>
   );
@@ -46,10 +49,18 @@ export default function Home() {
           <div className="credit">Palak’s Productions<br /><span>Presents</span></div>
           <div className="subtitle">A personal website</div>
           <h1><span>Side Notes</span></h1>
+          <svg className="twinkle star" viewBox="227 102 39 39" aria-hidden="true">
+            <path d="M229 122l35-12-28 29 10-35 14 30z" fill="none" />
+          </svg>
+          <svg className="twinkle spark-small" viewBox="538 120 25 29" aria-hidden="true">
+            <path d="M550 122q0 12-10 12 10 0 10 13 0-13 11-13-11 0-11-12" />
+          </svg>
+          <svg className="twinkle spark-large" viewBox="585 181 34 42" aria-hidden="true">
+            <path d="M602 183q0 19-15 19 15 0 15 19 0-19 15-19-15 0-15-19" />
+          </svg>
           <svg className="doodles" viewBox="0 0 835 472" aria-hidden="true">
-            <path d="M229 122l35-12-28 29 10-35 14 30z" />
-            <path fill="white" d="M550 122q0 12-10 12 10 0 10 13 0-13 11-13-11 0-11-12 M602 183q0 19-15 19 15 0 15 19 0-19 15-19-15 0-15-19" />
-            <g strokeWidth="1.25">
+            <g className="bow" strokeWidth="1.25">
+              <rect x="372" y="334" width="78" height="46" fill="transparent" stroke="none" />
               <path d="M413 348Q393 353 375 370l5-1 1 9Q397 362 415 350M417 349Q432 365 441 378l1-8 5 1Q435 356 418 348" />
               <path d="M413 346C405 341 386 332 384 339C380 351 394 358 412 349M418 346C432 339 447 332 448 344C449 356 434 358 418 349" />
               <path fill="currentColor" strokeWidth=".6" d="M384 347Q386 339 413 348Q391 344 384 347M385 348Q393 355 412 348Q395 359 385 348M418 348Q441 341 447 349Q439 345 418 348M419 348Q438 355 446 350Q440 359 419 348" />

@@ -130,3 +130,102 @@ h1::before {
 }
 @media(prefers-reduced-motion:no-preference) { html { scroll-behavior:smooth; } }
 @media(prefers-reduced-motion:reduce) { .record[data-playing=true] { animation:none; } }
+
+.twinkle {
+  fill:white; stroke:currentColor; stroke-width:1.9; stroke-linejoin:round;
+  overflow:visible; pointer-events:auto;
+}
+.star { left:27.19%; top:21.61%; width:4.67%; --beat:1.1s; }
+.spark-small { left:64.43%; top:25.42%; width:3%; --beat:1.85s; }
+.spark-large { left:70.06%; top:38.35%; width:4.07%; --beat:1.45s; }
+@media(max-aspect-ratio:11/10), (max-width:660px) {
+  .star { left:11%; top:29%; width:7%; }
+  .spark-small { left:81%; top:28%; width:5%; }
+  .spark-large { left:91%; top:42%; width:6%; }
+}
+
+@keyframes arrive {
+  from { opacity:0; translate:var(--from-x,0) var(--from-y,14px); }
+  to { opacity:1; translate:0 0; }
+}
+@keyframes glint {
+  0%, 28%, 100% { scale:1; rotate:0deg; filter:none; }
+  7% { scale:.79; rotate:-6deg; }
+  15% { scale:1.17; rotate:7deg; filter:drop-shadow(0 0 5px white) drop-shadow(0 0 2px white); }
+}
+
+@media(prefers-reduced-motion:no-preference) {
+  #home nav, .scene > :is(.credit,h1,.subtitle,.polaroid,.scrap,.notebook,.doodles), .scroll {
+    animation:arrive .68s cubic-bezier(.2,.75,.25,1) var(--delay,0s) backwards;
+  }
+  #home nav { --from-y:-16px; }
+  .credit { --delay:.1s; }
+  .scene h1 { --delay:.22s; --from-y:22px; }
+  .subtitle { --delay:.35s; }
+  .scrap,.notebook,.lamp { --from-x:-5vw; --delay:.38s; }
+  .notebook { --delay:.45s; }
+  .lamp { --delay:.52s; }
+  .desk { --from-x:5vw; --from-y:-12px; --delay:.44s; }
+  .diary { --from-x:4vw; --delay:.6s; }
+  .doodles { --delay:.7s; }
+  .scroll { --delay:.9s; }
+  .twinkle {
+    --from-y:0px;
+    animation:arrive .45s ease-out .72s backwards, glint 3.6s ease-in-out var(--beat) 1;
+  }
+}
+
+/* Keep the vinyl's entrance independent of its playback rotation. */
+@media(prefers-reduced-motion:no-preference) {
+  .record { transition:opacity .6s .55s, translate .7s ease-out .55s; }
+  @starting-style {
+    .record { opacity:0; translate:-20px 14px; }
+  }
+}
+
+
+.polaroid figcaption {
+  position:absolute; bottom:3%; left:4%; width:71%; text-align:center;
+  font: 1.55cqw/1.5 "Bradley Hand","Segoe Print","Comic Sans MS",cursive;
+  white-space:nowrap; opacity:0; transform:rotate(-2deg);
+}
+.polaroid:is(:hover,:focus) figcaption { opacity:1; }
+@media(hover:none) { .polaroid figcaption { opacity:1; } }
+
+@keyframes sparkle {
+  35% { scale:1.24; rotate:9deg; filter:drop-shadow(0 0 4px white) drop-shadow(0 0 2px white); }
+  70% { scale:.94; rotate:-3deg; }
+}
+@keyframes wiggle {
+  22% { rotate:-7deg; }
+  48% { rotate:6deg; }
+  75% { rotate:-3deg; }
+}
+@keyframes bounce {
+  0%, 55%, 100% { translate:0 0; }
+  28% { translate:0 5px; }
+}
+@keyframes drift { to { margin-top:var(--drift); } }
+
+@media(prefers-reduced-motion:no-preference) {
+  .polaroid figcaption { transition:opacity .25s; }
+  .scroll::after { animation:bounce 2s ease-in-out 1.55s infinite; }
+  .twinkle path,.bow { transform-box:fill-box; transform-origin:center; }
+  .twinkle path { pointer-events:bounding-box; }
+  .twinkle:hover path { animation:sparkle .62s ease-in-out; }
+  .bow { pointer-events:all; }
+  .bow:hover { animation:wiggle .55s ease-in-out; }
+
+  @supports (animation-timeline:scroll()) {
+    .scrap { --drift:24px; }
+    .notebook { --drift:12px; }
+    .scene h1 { --drift:16px; }
+    .subtitle { --drift:7px; }
+    .scene > :is(.scrap,.notebook,h1,.subtitle) {
+      animation:arrive .68s cubic-bezier(.2,.75,.25,1) var(--delay) backwards, drift linear both;
+      animation-timeline:auto, scroll(root);
+      animation-range:normal, 0 100svh;
+    }
+  }
+}
+@media(max-aspect-ratio:11/10), (max-width:660px) { .polaroid figcaption { font-size:2.6cqw; } }
