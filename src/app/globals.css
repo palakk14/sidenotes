@@ -2,14 +2,19 @@
 
 :root { --ink:#1b1217; --paper:#ffeadc; --pink:#ff5c9e; }
 body { color:var(--ink); font-family:Arial,sans-serif; background:var(--paper); }
-main { filter:brightness(.97); }
-#home {
-  height:100svh; min-height:540px; position:relative; overflow:hidden;
+main {
+  filter:brightness(.97);
   background-color:#ffc1d9;
-  background-image:url("/hand-drawn-grid.svg?v=4");
-  background-size:max(27vw,195px) max(24vw,195px);
+  --cover-height:max(100svh,540px);
+  background-image:
+    linear-gradient(transparent calc(var(--cover-height) - 9svh),
+      #fff8e94d var(--cover-height),
+      #fff8e9e8 calc(var(--cover-height) + clamp(260px,42svh,480px))),
+    url("/hand-drawn-grid.svg?v=4");
+  background-size:100% 100%, max(27vw,195px) max(24vw,195px);
   background-position:center top;
 }
+#home { height:var(--cover-height); position:relative; overflow:hidden; }
 nav, .scene, .scroll { position:absolute; left:50%; transform:translateX(-50%); }
 nav {
   top:3%; width:min(82.4%,1400px); background:var(--paper); display:flex; z-index:5;
@@ -28,7 +33,7 @@ nav .heart { width:2em; margin-block:-.15em; transform:rotate(3deg); }
 }
 .credit { top:22%; width:100%; line-height:1.65; }
 .credit { background:radial-gradient(ellipse 19% 85% at center,#ffc1d9 72%,transparent 100%); }
-.scroll::before { content:""; position:absolute; inset:-.35em -.75em; z-index:-1; background:#ffc1d9; box-shadow:0 0 .45em .25em #ffc1d9; }
+.scroll::before { content:""; position:absolute; inset:-.35em -.75em; z-index:-1; background:radial-gradient(ellipse,#ffc1d9 30%,transparent 72%); }
 .credit span { display:inline-flex; align-items:center; gap:1em; font-size:.91em; }
 .credit span::before,.credit span::after { content:""; width:7cqw; height:2px; background:currentColor; }
 h1,.subtitle { isolation:isolate; filter:drop-shadow(1px 3px 0 #91204966); }
@@ -102,9 +107,6 @@ h1::before {
 @keyframes spin { to { rotate:360deg } }
 .scroll { bottom:3%; font-size:clamp(11px,1.25vw,20px); line-height:1.3; font-style:italic; }
 .scroll::after { content:""; display:block; margin:.4em auto 0; border-inline:.85em solid transparent; border-top:1em solid; width:0; }
-.chapters section { min-height:50svh; display:grid; place-content:center; text-align:center; gap:1rem; border-top:2px solid; }
-.chapters h2 { font:italic bold clamp(40px,6vw,90px) Georgia; color:#971044; }
-.chapters a { text-decoration:underline; }
 @media(max-width:900px) {
   nav { width:94%; }
   nav a { padding:.25em .55em; }
