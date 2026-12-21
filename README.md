@@ -1,0 +1,2 @@
+# sidenotes
+a personal website
