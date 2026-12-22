@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { NoMatches, SearchField } from "../controls";
 import { Button, PaperState } from "../ui";
 
@@ -19,8 +19,16 @@ export function FolderList({ folder }: { folder?: string }) {
   const [revision, setRevision] = useState(0);
   const [failed, setFailed] = useState(false);
   const [query, setQuery] = useState("");
+  const options = useRef<HTMLDetailsElement>(null);
+  function closeOptions() {
+    if (options.current) {
+      options.current.open = false;
+      options.current.querySelector("summary")?.focus();
+    }
+  }
   const [list, setList] = useState(false);
-  const [creating, setCreating] = useState(false);
+  const [mode, setMode] = useState<"create" | Item | null>(null);
+  const renaming = mode && mode !== "create" ? mode : null;
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
 
@@ -65,15 +73,15 @@ export function FolderList({ folder }: { folder?: string }) {
   const results = items.filter(item => item.name.toLowerCase().includes(query.trim().toLowerCase()))
     .sort((a,b) => a.name.localeCompare(b.name));
 
-  async function create(event: FormEvent<HTMLFormElement>) {
+  async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     setBusy(true);
     setMessage("");
     try {
       const response = await fetch("/api/folders", {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ parentId: current?.id, name: form.get("name"), visibility: form.get("visibility") }),
+        method: renaming ? "PATCH" : "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(renaming ? { id: renaming.id, name: form.get("name") } : { parentId: current?.id, name: form.get("name"), visibility: form.get("visibility") }),
       });
       const result = await response.json();
       if (!response.ok) {
@@ -81,9 +89,9 @@ export function FolderList({ folder }: { folder?: string }) {
         if (response.status === 401) setRevision(n => n + 1);
         return;
       }
-      setCreating(false);
+      setMode(null);
       setQuery("");
-      setMessage("Created " + result.folder.name);
+      setMessage((renaming ? "Renamed to " : "Created ") + result.folder.name);
       setRevision(n => n + 1);
     } catch {
       setMessage("Couldn’t confirm the save. Refresh before trying again.");
@@ -103,22 +111,35 @@ export function FolderList({ folder }: { folder?: string }) {
         <h1>{current?.name ?? "My Archives"}</h1>
         <div className="archive-actions">
           <SearchField label="Search this folder" value={query} onChange={setQuery} />
-          <button type="button" onClick={() => setList(!list)}>{list ? "Grid" : "List"} view</button>
-          {archive.owner && <Button aria-expanded={creating} disabled={busy}
-            onClick={() => { setMessage(""); setCreating(!creating); }}>
-            {creating ? "Cancel" : "+ New folder"}
-          </Button>}
+          <details className="archive-options" name="folder-options" ref={options}
+            onKeyDown={event => { if (event.key === "Escape") closeOptions(); }}
+            onBlur={event => {
+              if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false;
+            }}>
+            <summary aria-label="Archive options">•••</summary>
+            <div onMouseDown={event => event.preventDefault()}>
+              <button type="button" onClick={() => { closeOptions(); setList(!list); }}>
+                {list ? "Grid" : "List"} view
+              </button>
+              {archive.owner && !mode && (
+                <button type="button" onClick={() => { closeOptions(); setMessage(""); setMode("create"); }}>
+                  New folder
+                </button>
+              )}
+            </div>
+          </details>
         </div>
       </div>
-      {archive.owner && creating && (
-        <form className="folder-form" onSubmit={create}>
-          <label>Folder name<input name="name" autoFocus required maxLength={120} /></label>
-          <label>Visibility<select name="visibility" defaultValue="private">
+      {archive.owner && mode && (
+        <form className="folder-form" onSubmit={save}>
+          <label>{renaming ? "New folder name" : "Folder name"}<input key={renaming?.id} defaultValue={renaming?.name ?? ""} name="name" autoFocus required maxLength={120} /></label>
+          {!renaming && <label>Visibility<select name="visibility" defaultValue="private">
             <option value="private">Private</option>
             <option value="public">Public</option>
-          </select></label>
-          {current?.privatePath && <span>This parent keeps all its contents private.</span>}
-          <Button type="submit" disabled={busy}>{busy ? "Saving…" : "Create folder"}</Button>
+          </select></label>}
+          {!renaming && current?.privatePath && <span>This parent keeps all its contents private.</span>}
+          <Button type="submit" disabled={busy}>{busy ? "Saving…" : renaming ? "Save name" : "Create folder"}</Button>
+          <button type="button" disabled={busy} onClick={() => { setMessage(""); setMode(null); }}>Cancel</button>
         </form>
       )}
       {message && <p role="status">{message}</p>}
@@ -130,6 +151,29 @@ export function FolderList({ folder }: { folder?: string }) {
               if (!("kind" in item)) return <span className="folder-placeholder" key={index}>{item.name}</span>;
               const label = item.kind === "entry" ? "Entry" : "Folder";
               const content = <>{item.name}<small>{label}{archive.owner && (item.privatePath ? " · Private" : " · Public")}</small></>;
+              if (archive.owner && item.kind === "folder") return (
+                <div className="folder-card" key={item.id}
+                  onContextMenu={event => {
+                    const menu = event.currentTarget.querySelector("button");
+                    if (!menu) return;
+                    event.preventDefault();
+                    menu.showPopover();
+                    const bounds = menu.getBoundingClientRect();
+                    menu.style.left = Math.max(4, Math.min(event.clientX, window.innerWidth - bounds.width - 4)) + "px";
+                    menu.style.top = Math.max(4, Math.min(event.clientY, window.innerHeight - bounds.height - 4)) + "px";
+                    menu.focus({ preventScroll: true });
+                  }}>
+                  <Link href={`/archives/${item.id}`}>{content}</Link>
+                  {!mode && (
+                    <button type="button" className="folder-rename" popover="auto"
+                      onClick={event => {
+                        event.currentTarget.hidePopover();
+                        setMessage("");
+                        setMode(item);
+                      }}>Rename</button>
+                  )}
+                </div>
+              );
               return item.kind === "folder"
                 ? <Link key={item.id} href={`/archives/${item.id}`}>{content}</Link>
                 : <span key={item.id}>{content}</span>;

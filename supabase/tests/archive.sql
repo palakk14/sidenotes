@@ -105,3 +105,15 @@ do $$ begin
   assert exists (select from public.public_archive_index() where name='Internships');
 end $$;
 rollback;
+
+begin;
+do $$
+declare
+  original_id uuid := (select id from public.nodes where name='College');
+begin
+  update public.nodes set name='Campus' where id=original_id;
+  assert exists (select from public.public_archive_index() where id=original_id and name='Campus');
+  assert exists (select from public.public_archive_index() where parent_id=original_id and name='First Year');
+  assert not has_table_privilege('anon','public.nodes','UPDATE');
+end $$;
+rollback;
