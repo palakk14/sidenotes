@@ -145,3 +145,40 @@ begin
   assert not exists (select from public.public_archive_index() where name='First Year');
 end $$;
 rollback;
+
+begin;
+do $$
+begin
+  update public.nodes set visibility='private' where name in ('College','First Year');
+  assert not exists (select from public.public_archive_index() where name in ('College','First Year','Second Year'));
+  assert (select visibility='public' from public.nodes where name='Second Year');
+  update public.nodes set visibility='public' where name='College';
+  assert exists (select from public.public_archive_index() where name='Second Year');
+  assert not exists (select from public.public_archive_index() where name='First Year');
+end $$;
+rollback;
+
+begin;
+insert into public.nodes(parent_id,name,kind,visibility)
+select id,'Private working title','entry','public' from public.nodes where name='College';
+insert into public.entries(node_id,slug,draft_content,published_content,published_metadata,status,published_at)
+select id,'visibility-test','{"text":"secret"}','{"text":"visible"}','{"title":"Approved"}','published',now()
+from public.nodes where name='Private working title';
+set local role anon;
+do $$ begin
+  assert exists(select from public.read_side_notes() where title='Approved' and body='visible');
+end $$;
+reset role;
+update public.nodes set visibility='private' where name='Private working title';
+set local role anon;
+do $$ begin
+  assert not exists(select from public.read_side_notes() where slug='visibility-test');
+end $$;
+reset role;
+update public.nodes set visibility='public' where name='Private working title';
+update public.nodes set visibility='private' where name='College';
+set local role anon;
+do $$ begin
+  assert not exists(select from public.read_side_notes() where slug='visibility-test');
+end $$;
+rollback;

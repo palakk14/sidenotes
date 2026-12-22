@@ -14,6 +14,12 @@ try {
   }
   await db.exec(await readFile(new URL("../supabase/tests/archive.sql", import.meta.url), "utf8"));
   await db.exec(await readFile(new URL("./fixtures/owner-access.sql", import.meta.url), "utf8"));
+  const setup = await readFile(new URL("../supabase/manual/Entry-Setup.sql", import.meta.url), "utf8");
+  await db.exec(setup);
+  await db.exec(setup);
+  await db.exec(`set role anon; do $$ begin
+    assert (select count(*) from public.read_side_notes()) = 19;
+  end $$; reset role;`);
   console.log("Archive migrations, seed data and integrity checks passed.");
 } finally {
   await db.close();

@@ -1,11 +1,12 @@
 "use client";
 
+import { EntryPrivacy } from "./entry-privacy";
 import { useState } from "react";
-import type { entries } from "../content";
+import type { Entry } from "@/lib/supabase/entries";
 import { FileCard, PaperState } from "./ui";
 import { Modal, NoMatches, SearchField } from "./controls";
 
-export function EntryList({ items }: { items: typeof entries }) {
+export function EntryList({ items, owner }: { items: Entry[]; owner: boolean }) {
   const [query, setQuery] = useState("");
   const [folder, setFolder] = useState("");
   const folders = [...new Set(items.map(item => item.folder))].sort();
@@ -44,7 +45,9 @@ export function EntryList({ items }: { items: typeof entries }) {
       )}
       {results.length ? (
         <ul className="index-list">
-          {results.map(entry => <li key={entry.slug}><FileCard entry={entry} /></li>)}
+          {results.map(entry => <li key={entry.slug}>{owner
+            ? <EntryPrivacy entry={entry}><FileCard entry={entry} /></EntryPrivacy>
+            : <FileCard entry={entry} />}</li>)}
         </ul>
       ) : <NoMatches clear={() => { setQuery(""); setFolder(""); }} />}
     </>

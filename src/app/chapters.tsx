@@ -1,12 +1,13 @@
 import { IdentityPrompt } from "./identity-prompt";
 import Link from "next/link";
 import { ArchivePreview } from "./archive-preview";
-import { entries, photos } from "./content";
+import { readEntries, type Entry } from "@/lib/supabase/entries";
+import { photos } from "./content";
 import { ScrollReveal } from "./scroll-reveal";
 import { Polaroid } from "./polaroid";
 import "./chapters.css";
 
-function Notes({ items }: { items: typeof entries }) {
+function Notes({ items }: { items: Entry[] }) {
   return items.map(entry => (
     <details className="note" key={entry.slug}>
       <summary><small>{entry.date}</small>{entry.title}</summary>
@@ -16,7 +17,8 @@ function Notes({ items }: { items: typeof entries }) {
   ));
 }
 
-export function Chapters() {
+export async function Chapters() {
+  const entries = (await readEntries()).entries.filter(entry => entry.feed);
   return (
     <ScrollReveal>
       <section id="about">

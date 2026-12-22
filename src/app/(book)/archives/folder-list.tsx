@@ -1,10 +1,12 @@
 "use client";
 
 import { showFolderMenu, startTouchDrag } from "./touch-drag";
+import { VisibilityMenu } from "../entry-privacy";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type DragEvent, type FormEvent } from "react";
 import { FolderDialog, NoMatches, SearchField } from "../controls";
-import { Button, PaperState } from "../ui";
+import { Button, PaperState, PrivateLock } from "../ui";
 
 type Item = {
   id: string;
@@ -12,11 +14,21 @@ type Item = {
   kind: "folder" | "entry";
   name: string;
   privatePath: boolean;
+  visibility?: "public" | "private";
 };
+const actions = {
+  rename: ["Rename", "Rename folder"],
+  move: ["Move", "Move folder"],
+  privacy: ["Visibility", "Folder visibility"],
+  trash: ["Delete", "Delete folder"],
+} as const;
+type Action = keyof typeof actions;
+
 type Removed = { id: string; name: string; parent: string; available: boolean; deletedAt: string };
 type Archive = { trash?: Removed[]; owner: boolean; nodes?: Item[]; topLevel?: { name: string }[] };
 
 export function FolderList({ folder }: { folder?: string }) {
+  const router = useRouter();
   const [archive, setArchive] = useState<Archive>();
   const [revision, setRevision] = useState(0);
   const [failed, setFailed] = useState(false);
@@ -30,8 +42,9 @@ export function FolderList({ folder }: { folder?: string }) {
   }
   const [inTrash, setInTrash] = useState(false);
   const [list, setList] = useState(false);
-  const [mode, setMode] = useState<"create" | { action: "rename" | "move" | "trash"; item: Item } | null>(null);
+  const [mode, setMode] = useState<"create" | { action: Action; item: Item } | null>(null);
   const editing = mode && mode !== "create" ? mode : null;
+  const [visibility, setVisibility] = useState<"public" | "private">("private");
   const renaming = editing?.action === "rename" ? editing.item : null;
   const moving = editing?.action === "move" ? editing.item : null;
   const touch = useRef<(() => void) | null>(null);
@@ -127,6 +140,7 @@ export function FolderList({ folder }: { folder?: string }) {
   function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (editing?.action === "trash") return saveFolder({ action: "trash", id: editing.item.id });
+    if (editing?.action === "privacy") return saveFolder({ action: "privacy", id: editing.item.id, visibility });
     const form = new FormData(event.currentTarget);
     return saveFolder(moving ? { action: "move", id: moving.id, parentId: form.get("parentId") }
       : renaming ? { id: renaming.id, name: form.get("name") }
@@ -151,10 +165,16 @@ export function FolderList({ folder }: { folder?: string }) {
       setQuery("");
       const name = result.folder.name;
       if (payload.action === "trash") setMessage(`Moved ${name} to Trash.`);
+      else if (payload.action === "privacy") {
+        setMessage(result.folder.visibility === "public" && current?.privatePath
+          ? `${name} is still hidden by its parent folder.`
+          : "Visibility saved.");
+      }
       else if (payload.action === "restore") setMessage(`Restored ${name} to ${result.destination}.`);
       else if (payload.action === "move") setMessage(`Moved ${name} to ${result.destination}`);
       else setMessage((renaming ? "Renamed to " : "Created ") + name);
       setRevision(n => n + 1);
+      router.refresh();
     } catch {
       setMessage("Couldn’t confirm the save. Refresh before trying again.");
     } finally {
@@ -169,7 +189,26 @@ export function FolderList({ folder }: { folder?: string }) {
 
   const form = archive.owner && mode && (
     <form className="folder-form" onSubmit={save}>
-      {editing?.action === "trash" ? (
+      {editing?.action === "privacy" ? (
+        <>
+          <label>Visibility of “{editing.item.name}”
+            <select value={visibility} disabled={busy}
+              onChange={event => setVisibility(event.target.value === "public" ? "public" : "private")}>
+              <option value="private">Private</option>
+              <option value="public">Public</option>
+            </select>
+          </label>
+          <p aria-live="polite">{visibility === "private"
+            ? "Only you can see this item and its contents."
+            : current?.privatePath
+              ? "A private parent hides this item. All parent folders must be public for visitors to see it."
+              : editing.item.kind === "entry" ? "Visitors can read the published version only. Drafts stay hidden."
+              : "Visitors can see this folder, its public subfolders and published public entries. Private items and drafts stay hidden."}</p>
+          <Button type="submit" disabled={busy || visibility === editing.item.visibility}>
+            {busy ? "Saving…" : "Save visibility"}
+          </Button>
+        </>
+      ) : editing?.action === "trash" ? (
         <>
           <p>Move “{editing.item.name}” and its contents to Trash? You can restore them later.</p>
           <Button type="submit" disabled={busy}>{busy ? "Moving…" : "Move to Trash"}</Button>
@@ -180,7 +219,7 @@ export function FolderList({ folder }: { folder?: string }) {
             <select name="parentId" required defaultValue="" autoFocus disabled={busy}>
               <option disabled value="">{destinations.length ? "Choose a folder" : "No other folders available"}</option>
               {destinations.map(([id, path]) => (
-                <option key={id} value={id}>{path}{byId.get(id)?.privatePath ? " · Private" : ""}</option>
+                <option key={id} value={id}>{path}{byId.get(id)?.privatePath ? " 🔒" : ""}</option>
               ))}
             </select>
           </label>
@@ -263,7 +302,7 @@ export function FolderList({ folder }: { folder?: string }) {
         </div>
       </div>
       {mode && archive.owner && (
-        <FolderDialog title={mode === "create" ? "New folder" : moving ? "Move folder" : renaming ? "Rename folder" : "Delete folder"}
+        <FolderDialog title={mode === "create" ? "New folder" : mode.item.kind === "entry" ? "Entry visibility" : actions[mode.action][1]}
           busy={busy} dismiss={dismiss}>
           {form}
         </FolderDialog>
@@ -276,7 +315,17 @@ export function FolderList({ folder }: { folder?: string }) {
             {results.map((item, index) => {
               if (!("kind" in item)) return <span className="folder-placeholder" key={index}>{item.name}</span>;
               const label = item.kind === "entry" ? "Entry" : "Folder";
-              const content = <>{item.name}<small>{label}{archive.owner && (item.privatePath ? " · Private" : " · Public")}</small></>;
+              const content = <>{item.name}<small>{label}</small>
+                {archive.owner && item.privatePath && <PrivateLock />}
+              </>;
+              if (archive.owner && item.kind === "entry") {
+                const openPrivacy = () => {
+                  setMessage("");
+                  setVisibility(item.visibility ?? "private");
+                  setMode({ action: "privacy", item });
+                };
+                return <VisibilityMenu key={item.id} card onOpen={openPrivacy}>{content}</VisibilityMenu>;
+              }
               if (archive.owner && item.kind === "folder") return (
                 <div className="folder-card" key={item.id}
                   {...dropTarget(item.id)}
@@ -307,12 +356,13 @@ export function FolderList({ folder }: { folder?: string }) {
                   <Link draggable={false} href={`/archives/${item.id}`}>{content}</Link>
                   {!mode && !busy && (
                     <div className="folder-menu" popover="auto">
-                      {(["rename", "move", "trash"] as const).map(action => (
+                      {(Object.keys(actions) as Action[]).map(action => (
                         <button key={action} type="button" onClick={event => {
                           event.currentTarget.parentElement?.hidePopover();
                           setMessage("");
+                          if (action === "privacy") setVisibility(item.visibility ?? "private");
                           setMode({ action, item });
-                        }}>{action === "rename" ? "Rename" : action === "move" ? "Move" : "Delete"}</button>
+                        }}>{actions[action][0]}</button>
                       ))}
                     </div>
                   )}

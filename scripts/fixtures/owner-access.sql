@@ -19,6 +19,7 @@ begin
     select id,'Private note','entry' from public.nodes where parent_id is null returning id into note;
   insert into public.entries(node_id,slug) values (note,'private-note');
   update public.entries set draft_content='{"text":"test"}' where node_id=note;
+  assert exists(select from public.read_side_notes() where slug='private-note' and body='test' and not published);
   assert (select draft_content->>'text' from public.entries where node_id=note) = 'test';
   insert into storage.objects values ('sidenotes-private','sample.jpg');
   assert (select count(*) from storage.objects) = 1;
@@ -36,6 +37,7 @@ do $$ begin
   assert not exists (select from storage.objects);
   assert (select count(*) from public.sample_folders()) = 7;
   update public.entries set draft_content='{}';
+  assert not exists(select from public.read_side_notes() where slug='private-note' and body='test' and not published);
   assert not found;
   begin
     update sidenotes_private.owner_config set user_id=auth.uid();

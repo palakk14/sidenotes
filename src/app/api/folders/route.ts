@@ -34,9 +34,11 @@ async function saveFolder(request: Request, editing: boolean) {
   const body = await request.json().catch(() => null);
   const trash = editing && body?.action === "trash";
   const restore = editing && body?.action === "restore";
+  const privacy = editing && body?.action === "privacy";
+  if (privacy && body.visibility === undefined) return fail("Choose a visibility.", 400);
   const moving = editing && body?.action === "move";
   const name = typeof body?.name === "string" ? body.name.trim() : "";
-  if (!trash && !restore && !moving && (!name || name.length > 120 || name === "." || name === ".." || /[/\\]|\p{Cc}/u.test(name))) {
+  if (!privacy && !trash && !restore && !moving && (!name || name.length > 120 || name === "." || name === ".." || /[/\\]|\p{Cc}/u.test(name))) {
     return fail("Use 1–120 characters without slashes or control characters.", 400);
   }
   const { visibility = "private", parentId = null } = body;
@@ -50,6 +52,18 @@ async function saveFolder(request: Request, editing: boolean) {
   if (!folders) return fail("Couldn’t load archive folders.", 503);
   if (editing) {
     if (typeof body.id !== "string" || !uuid.test(body.id)) return fail("Invalid folder.", 400);
+    if (privacy) {
+      const { data: item, error: lookup } = await db.from("nodes")
+        .select("id,parent_id,visibility").eq("id", body.id).is("deleted_at", null).maybeSingle();
+      if (lookup) return fail("Couldn’t load this item.", 503);
+      if (!item || !folders.some(folder => folder.id === item.parent_id)) return fail("Item unavailable.", 404);
+      const { data, error } = await db.from("nodes").update({ visibility })
+        .eq("id", item.id).eq("parent_id", item.parent_id).eq("visibility", item.visibility)
+        .is("deleted_at", null).select("id,name,visibility").maybeSingle();
+      if (error) return fail("Couldn’t save privacy. Please try again.", 503);
+      if (!data) return fail("Item changed. Refresh before trying again.", 409);
+      return Response.json({ folder: data }, { headers });
+    }
     if (restore) {
       const { data: removed, error } = await db.from("nodes")
         .select("id,name,parent_id,deleted_batch_id").eq("id", body.id)

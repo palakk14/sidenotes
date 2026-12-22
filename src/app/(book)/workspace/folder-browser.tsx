@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Button, PaperState } from "../ui";
+import { Button, PaperState, PrivateLock } from "../ui";
 
 type Item = { id: string; name: string };
 type Contents = {
@@ -54,10 +54,11 @@ export function FolderBrowser({ id, open }: { id: string; open: (id: string) => 
         <ul>
           {children.map(child => (
             <li key={child.id}>
+              {(privatePath || child.visibility === "private") && <PrivateLock />}
               {child.kind === "folder" ? (
                 <button onClick={() => open(child.id)}>
                   <span>{child.name}</span>
-                  <small>{privatePath || child.visibility === "private" ? "Private" : "Public"} ↗</small>
+                  <small>↗</small>
                 </button>
               ) : <span>{child.name} · Entry</span>}
             </li>
