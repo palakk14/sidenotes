@@ -213,3 +213,13 @@ main.book {
 }
 .folder-form button { justify-self:start; }
 .folder-form button:disabled { opacity:.65; cursor:wait; }
+
+.crumbs { display:flex; align-items:baseline; gap:.6rem; flex-wrap:wrap; margin:.75rem 0; }
+.crumbs strong { color:#91143f; font:italic bold 1.55rem Georgia,serif; overflow-wrap:anywhere; }
+.tree-panel button { cursor:pointer; overflow-wrap:anywhere; }
+.crumbs button,.up-folder { font-weight:bold; color:#781337; text-decoration:underline; text-underline-offset:4px; }
+.crumbs button::after { content:" ›"; }
+.tree-panel li:has(button) { padding:0; border:1px solid #d695aa; border-radius:5px; }
+.tree-panel li button { display:grid; text-align:left; width:100%; padding:.9rem; gap:.45rem; }
+.tree-panel li button:hover { background:#ffd1df; }
+.tree-panel li small { color:#781337; font-size:.66rem; }
