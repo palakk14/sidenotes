@@ -117,3 +117,17 @@ begin
   assert not has_table_privilege('anon','public.nodes','UPDATE');
 end $$;
 rollback;
+
+begin;
+do $$
+declare
+  source uuid := (select id from public.nodes where name='College');
+  destination uuid := (select id from public.nodes where name='Blogs');
+begin
+  update public.nodes set parent_id=destination where id=source;
+  assert exists (select from public.public_archive_index() where id=source and parent_id=destination);
+  assert exists (select from public.public_archive_index() where parent_id=source and name='First Year');
+  update public.nodes set visibility='private' where id=destination;
+  assert not exists (select from public.public_archive_index() where id=source or parent_id=source);
+end $$;
+rollback;

@@ -250,5 +250,14 @@ main.book {
 .archive-view .archive-folders > .folder-card { padding:0; }
 .archive-folders .folder-card > a { display:block; height:100%; padding:1.1rem .75rem; }
 .archive-rows .folder-card > a { display:flex; flex:1; align-items:center; justify-content:space-between; gap:.5rem; }
-.folder-rename { width:max-content; white-space:nowrap; position:fixed; inset:auto; margin:0; background:#fff8ee; color:#781337; border:1px solid #bd7790; border-radius:10px; box-shadow:2px 3px #61304133; padding:.65rem 1rem; font:bold .9rem Arial,sans-serif; cursor:pointer; }
-.folder-rename:hover { background:#ffe9ee; }
+.folder-menu { width:max-content; white-space:nowrap; position:fixed; inset:auto; margin:0; background:#fff8ee; color:#781337; border:1px solid #bd7790; border-radius:10px; box-shadow:2px 3px #61304133; padding:5px; }
+.folder-menu button { display:block; width:100%; text-align:left; border-radius:7px; color:#781337; padding:.65rem 1rem; font:bold .9rem Arial,sans-serif; cursor:pointer; }
+.folder-menu button:hover,.folder-menu button:focus-visible { background:#ffe9ee; }
+.folder-card[draggable="true"] > a { cursor:grab; }
+.folder-card[data-dragging="true"] { opacity:.55; }
+.archive-view [data-drop="true"] { outline:3px dashed #91143f; outline-offset:4px; background:#ffe0ed; }
+.folder-card[draggable="true"], .folder-card[draggable="true"] > a {
+  -webkit-touch-callout:none;
+  -webkit-user-select:none;
+  user-select:none;
+}

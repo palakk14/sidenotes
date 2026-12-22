@@ -1,7 +1,8 @@
 "use client";
 
+import { showFolderMenu, startTouchDrag } from "./touch-drag";
 import Link from "next/link";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type DragEvent, type FormEvent } from "react";
 import { NoMatches, SearchField } from "../controls";
 import { Button, PaperState } from "../ui";
 
@@ -27,8 +28,14 @@ export function FolderList({ folder }: { folder?: string }) {
     }
   }
   const [list, setList] = useState(false);
-  const [mode, setMode] = useState<"create" | Item | null>(null);
-  const renaming = mode && mode !== "create" ? mode : null;
+  const [mode, setMode] = useState<"create" | { action: "rename" | "move"; item: Item } | null>(null);
+  const editing = mode && mode !== "create" ? mode : null;
+  const renaming = editing?.action === "rename" ? editing.item : null;
+  const moving = editing?.action === "move" ? editing.item : null;
+  const touch = useRef<(() => void) | null>(null);
+  useEffect(() => () => touch.current?.(), []);
+  const [dragged, setDragged] = useState<string>();
+  const [highlight, setHighlight] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
 
@@ -73,15 +80,63 @@ export function FolderList({ folder }: { folder?: string }) {
   const results = items.filter(item => item.name.toLowerCase().includes(query.trim().toLowerCase()))
     .sort((a,b) => a.name.localeCompare(b.name));
 
-  async function save(event: FormEvent<HTMLFormElement>) {
+  const paths = new Map<string, string>();
+  if (moving) {
+    // The archive API returns parents before children. Skipping a folder skips its subtree.
+    for (const node of nodes) {
+      if (node.kind !== "folder" || node.id === moving.id) continue;
+      if (!node.parent_id) paths.set(node.id, node.name);
+      else if (paths.has(node.parent_id)) paths.set(node.id, paths.get(node.parent_id) + " / " + node.name);
+    }
+    if (moving.parent_id) paths.delete(moving.parent_id);
+  }
+  const destinations = [...paths].sort((a, b) => a[1].localeCompare(b[1]));
+
+  const canDrag = archive.owner && !mode && !busy;
+  function clearDrag() {
+    setDragged(undefined);
+    setHighlight(undefined);
+  }
+
+  function dropTarget(id: string) {
+    if (!canDrag || !dragged || dragged === id) return {};
+    return {
+      "data-drop": highlight === id,
+      onDragOver(event: DragEvent<HTMLElement>) {
+        event.preventDefault();
+        event.dataTransfer.dropEffect = "move";
+        setHighlight(id);
+      },
+      onDragLeave(event: DragEvent<HTMLElement>) {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+          setHighlight(previous => previous === id ? undefined : previous);
+        }
+      },
+      onDrop(event: DragEvent<HTMLElement>) {
+        event.preventDefault();
+        clearDrag();
+        if (event.dataTransfer.getData("application/x-sidenotes-folder") === dragged) {
+          void saveFolder({ action: "move", id: dragged, parentId: id });
+        }
+      },
+    };
+  }
+
+  function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
+    return saveFolder(moving ? { action: "move", id: moving.id, parentId: form.get("parentId") }
+      : renaming ? { id: renaming.id, name: form.get("name") }
+      : { parentId: current?.id, name: form.get("name"), visibility: form.get("visibility") });
+  }
+
+  async function saveFolder(payload: Record<string, FormDataEntryValue | null | undefined>) {
     setBusy(true);
     setMessage("");
     try {
       const response = await fetch("/api/folders", {
-        method: renaming ? "PATCH" : "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(renaming ? { id: renaming.id, name: form.get("name") } : { parentId: current?.id, name: form.get("name"), visibility: form.get("visibility") }),
+        method: payload.id ? "PATCH" : "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
       });
       const result = await response.json();
       if (!response.ok) {
@@ -91,7 +146,7 @@ export function FolderList({ folder }: { folder?: string }) {
       }
       setMode(null);
       setQuery("");
-      setMessage((renaming ? "Renamed to " : "Created ") + result.folder.name);
+      setMessage(payload.action === "move" ? `Moved ${result.folder.name} to ${result.destination}` : (renaming ? "Renamed to " : "Created ") + result.folder.name);
       setRevision(n => n + 1);
     } catch {
       setMessage("Couldn’t confirm the save. Refresh before trying again.");
@@ -104,7 +159,7 @@ export function FolderList({ folder }: { folder?: string }) {
     <div className="archive-view">
       <div className="crumbs" role="navigation" aria-label="Archive path">
         {parents.length ? parents.map(parent => (
-          <Link key={parent.id} href={parent === root ? "/archives" : `/archives/${parent.id}`}>{parent.name} ›</Link>
+          <Link data-folder-id={parent.id} {...dropTarget(parent.id)} key={parent.id} href={parent === root ? "/archives" : `/archives/${parent.id}`}>{parent.name} ›</Link>
         )) : <small>Browse by folder</small>}
       </div>
       <div className="archive-header">
@@ -132,13 +187,30 @@ export function FolderList({ folder }: { folder?: string }) {
       </div>
       {archive.owner && mode && (
         <form className="folder-form" onSubmit={save}>
-          <label>{renaming ? "New folder name" : "Folder name"}<input key={renaming?.id} defaultValue={renaming?.name ?? ""} name="name" autoFocus required maxLength={120} /></label>
-          {!renaming && <label>Visibility<select name="visibility" defaultValue="private">
-            <option value="private">Private</option>
-            <option value="public">Public</option>
-          </select></label>}
-          {!renaming && current?.privatePath && <span>This parent keeps all its contents private.</span>}
-          <Button type="submit" disabled={busy}>{busy ? "Saving…" : renaming ? "Save name" : "Create folder"}</Button>
+          {moving ? (
+            <>
+              <label>Move “{moving.name}” to
+                <select name="parentId" required defaultValue="" autoFocus disabled={busy}>
+                  <option disabled value="">{destinations.length ? "Choose a folder" : "No other folders available"}</option>
+                  {destinations.map(([id, path]) => (
+                    <option key={id} value={id}>{path}{byId.get(id)?.privatePath ? " · Private" : ""}</option>
+                  ))}
+                </select>
+              </label>
+              {moving.privatePath && <span>This folder will stay private after moving.</span>}
+              <Button type="submit" disabled={busy || !destinations.length}>{busy ? "Moving…" : "Move here"}</Button>
+            </>
+          ) : (
+            <>
+              <label>{renaming ? "New folder name" : "Folder name"}<input key={renaming?.id} defaultValue={renaming?.name ?? ""} name="name" autoFocus required maxLength={120} /></label>
+              {!renaming && <label>Visibility<select name="visibility" defaultValue="private">
+                <option value="private">Private</option>
+                <option value="public">Public</option>
+              </select></label>}
+              {!renaming && current?.privatePath && <span>This parent keeps all its contents private.</span>}
+              <Button type="submit" disabled={busy}>{busy ? "Saving…" : renaming ? "Save name" : "Create folder"}</Button>
+            </>
+          )}
           <button type="button" disabled={busy} onClick={() => { setMessage(""); setMode(null); }}>Cancel</button>
         </form>
       )}
@@ -153,24 +225,42 @@ export function FolderList({ folder }: { folder?: string }) {
               const content = <>{item.name}<small>{label}{archive.owner && (item.privatePath ? " · Private" : " · Public")}</small></>;
               if (archive.owner && item.kind === "folder") return (
                 <div className="folder-card" key={item.id}
+                  {...dropTarget(item.id)}
+                  data-folder-id={item.id}
+                  draggable={canDrag}
+                  onTouchStart={event => {
+                    if (!canDrag || event.touches.length !== 1 || (event.target as Element).closest(".folder-menu")) return;
+                    touch.current = startTouchDrag(event.currentTarget, event.nativeEvent.touches[0], {
+                      activate: () => setDragged(item.id),
+                      highlight: setHighlight,
+                      finish: () => { touch.current = null; clearDrag(); },
+                      drop: parentId => void saveFolder({ action: "move", id: item.id, parentId }),
+                    });
+                  }}
+                  data-dragging={dragged === item.id}
+                  onDragStart={event => {
+                    if (!canDrag || touch.current) return event.preventDefault();
+                    event.dataTransfer.effectAllowed = "move";
+                    event.dataTransfer.setData("application/x-sidenotes-folder", item.id);
+                    setDragged(item.id);
+                  }}
+                  onDragEnd={clearDrag}
                   onContextMenu={event => {
-                    const menu = event.currentTarget.querySelector("button");
-                    if (!menu) return;
+                    if (!canDrag) return;
                     event.preventDefault();
-                    menu.showPopover();
-                    const bounds = menu.getBoundingClientRect();
-                    menu.style.left = Math.max(4, Math.min(event.clientX, window.innerWidth - bounds.width - 4)) + "px";
-                    menu.style.top = Math.max(4, Math.min(event.clientY, window.innerHeight - bounds.height - 4)) + "px";
-                    menu.focus({ preventScroll: true });
+                    if (!touch.current) showFolderMenu(event.currentTarget, event.clientX, event.clientY);
                   }}>
-                  <Link href={`/archives/${item.id}`}>{content}</Link>
-                  {!mode && (
-                    <button type="button" className="folder-rename" popover="auto"
-                      onClick={event => {
-                        event.currentTarget.hidePopover();
-                        setMessage("");
-                        setMode(item);
-                      }}>Rename</button>
+                  <Link draggable={false} href={`/archives/${item.id}`}>{content}</Link>
+                  {!mode && !busy && (
+                    <div className="folder-menu" popover="auto">
+                      {(["rename", "move"] as const).map(action => (
+                        <button key={action} type="button" onClick={event => {
+                          event.currentTarget.parentElement?.hidePopover();
+                          setMessage("");
+                          setMode({ action, item });
+                        }}>{action === "rename" ? "Rename" : "Move"}</button>
+                      ))}
+                    </div>
                   )}
                 </div>
               );

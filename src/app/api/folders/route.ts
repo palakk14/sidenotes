@@ -23,7 +23,7 @@ export function PATCH(request: Request) {
   return saveFolder(request, true);
 }
 
-async function saveFolder(request: Request, rename: boolean) {
+async function saveFolder(request: Request, editing: boolean) {
   const origin = request.headers.get("origin");
   const host = request.headers.get("host");
   if (origin && origin !== `${new URL(request.url).protocol}//${host}`) return fail("Invalid origin.", 403);
@@ -32,8 +32,9 @@ async function saveFolder(request: Request, rename: boolean) {
   }
   if (!(await getOwner())) return fail("Sign in again to manage folders.", 401);
   const body = await request.json().catch(() => null);
+  const moving = editing && body?.action === "move";
   const name = typeof body?.name === "string" ? body.name.trim() : "";
-  if (!name || name.length > 120 || name === "." || name === ".." || /[/\\]|\p{Cc}/u.test(name)) {
+  if (!moving && (!name || name.length > 120 || name === "." || name === ".." || /[/\\]|\p{Cc}/u.test(name))) {
     return fail("Use 1–120 characters without slashes or control characters.", 400);
   }
   const { visibility = "private", parentId = null } = body;
@@ -45,21 +46,35 @@ async function saveFolder(request: Request, rename: boolean) {
   const db = await createClient();
   const folders = await destinations(db).catch(() => null);
   if (!folders) return fail("Couldn’t load archive folders.", 503);
-  if (rename) {
+  if (editing) {
     if (typeof body.id !== "string" || !uuid.test(body.id)) return fail("Invalid folder.", 400);
     const target = folders.find(folder => folder.id === body.id);
     if (!target) return fail("Folder no longer available.", 404);
-    if (!target.parentId) return fail("My Archives cannot be renamed.", 403);
-    if (folders.some(folder => folder.parentId === target.parentId && folder.id !== target.id && folder.name === name)) {
+    if (!target.parentId) return fail("My Archives cannot be changed.", 403);
+    const destination = folders.find(folder => folder.id === (moving ? parentId : target.parentId));
+    if (!destination) return fail("Choose an available destination.", 404);
+    if (moving) {
+      if (destination.id === target.parentId) return fail("This folder is already there.", 409);
+      const parents = new Map(folders.map(folder => [folder.id, folder.parentId]));
+      for (let id: string | null = destination.id; id; id = parents.get(id) ?? null) {
+        if (id === target.id) return fail("Cannot move a folder into itself or its contents.", 400);
+      }
+    }
+    const nextName = moving ? target.name : name;
+    if (folders.some(folder => folder.parentId === destination.id && folder.id !== target.id && folder.name === nextName)) {
       return fail("That folder already exists here.", 409);
     }
-    const { data, error } = await db.from("nodes").update({ name })
+    const changes = moving ? {
+      parent_id: destination.id,
+      ...(target.privatePath && !destination.privatePath ? { visibility: "private" } : {}),
+    } : { name };
+    const { data, error } = await db.from("nodes").update(changes)
       .eq("id", target.id).eq("kind", "folder").eq("parent_id", target.parentId)
       .eq("name", target.name).is("deleted_at", null)
       .select("id,name").maybeSingle();
-    if (error) return fail("Couldn’t rename this folder. Please try again.", 503);
+    if (error) return fail("Couldn’t update this folder. Please try again.", 503);
     if (!data) return fail("Folder changed. Refresh before trying again.", 409);
-    return Response.json({ folder: data }, { headers });
+    return Response.json({ folder: data, destination: destination.path }, { headers });
   }
   const parent = parentId === null ? folders[0] : folders.find(folder => folder.id === parentId);
   if (!parent) return fail("Choose an existing folder outside the trash.", 404);
