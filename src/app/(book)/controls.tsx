@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Button, PaperState } from "./ui";
 
 export function SearchField({ label, value, onChange }: {
@@ -73,4 +73,28 @@ export function Modal({ trigger, title, children }: {
 
 export function NoMatches({ clear }: { clear: () => void }) {
   return <PaperState message="No matches found."><Button onClick={clear}>Clear filters</Button></PaperState>;
+}
+
+export function FolderDialog({ title, children, busy, dismiss }: {
+  title: string; children: ReactNode; busy: boolean; dismiss: () => void;
+}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const element = dialog.current!;
+    element.showModal();
+    element.querySelector<HTMLElement>("input, select, .folder-cancel")?.focus();
+    return () => element.close();
+  }, []);
+
+  return (
+    <dialog ref={dialog} className="paper-modal folder-dialog" aria-label={title}
+      onCancel={event => { event.preventDefault(); if (!busy) dismiss(); }}
+      onClick={event => { if (!busy && event.target === event.currentTarget) dismiss(); }}>
+      <div>
+        <h2>{title}</h2>
+        <button className="modal-close" aria-label="Close" disabled={busy} onClick={dismiss}>×</button>
+        {children}
+      </div>
+    </dialog>
+  );
 }

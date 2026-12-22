@@ -131,3 +131,17 @@ begin
   assert not exists (select from public.public_archive_index() where id=source or parent_id=source);
 end $$;
 rollback;
+
+begin;
+do $$
+declare
+  folder uuid := (select id from public.nodes where name='College');
+begin
+  update public.nodes set deleted_at=now(), deleted_batch_id=gen_random_uuid(), original_parent_id=parent_id
+    where id=folder or name='First Year';
+  assert not exists (select from public.public_archive_index() where id=folder or parent_id=folder);
+  update public.nodes set deleted_at=null, deleted_batch_id=null, original_parent_id=null where id=folder;
+  assert exists (select from public.public_archive_index() where parent_id=folder and name='Second Year');
+  assert not exists (select from public.public_archive_index() where name='First Year');
+end $$;
+rollback;

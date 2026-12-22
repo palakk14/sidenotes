@@ -3,7 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 
 const headers = { "Cache-Control": "private, no-store" };
 
-type Row = { id: string; parent_id: string | null; name: string; kind: "folder" | "entry"; visibility?: string };
+type Row = { id: string; parent_id: string | null; name: string; kind: "folder" | "entry"; visibility?: string; deleted_at?: string | null };
 
 export async function GET() {
   try {
@@ -12,7 +12,7 @@ export async function GET() {
     const rows: Row[] = [];
     for (let start = 0; ; start += 500) {
       const query = owner
-        ? db.from("nodes").select("id,parent_id,name,kind,visibility").is("deleted_at", null)
+        ? db.from("nodes").select("id,parent_id,name,kind,visibility,deleted_at")
         : db.rpc("public_archive_index", {}, { get: true });
       const { data, error } = await query.order("id").range(start, start + 499);
       if (!owner && error?.code === "PGRST202") {
@@ -30,7 +30,7 @@ export async function GET() {
     if (!root) throw new Error("Archive unavailable");
     const children = new Map<string, Row[]>();
     for (const row of rows) {
-      if (!row.parent_id) continue;
+      if (!row.parent_id || row.deleted_at) continue;
       const siblings = children.get(row.parent_id) ?? [];
       siblings.push(row);
       children.set(row.parent_id, siblings);
@@ -42,7 +42,17 @@ export async function GET() {
         nodes.push({ ...row, privatePath: parent.privatePath || row.visibility === "private" });
       }
     }
-    return Response.json({ owner, nodes }, { headers });
+    if (!owner) return Response.json({ owner, nodes }, { headers });
+    const active = new Set(nodes.map(node => node.id));
+    const byId = new Map(rows.map(row => [row.id, row]));
+    const trash = rows.filter(row => row.deleted_at && row.kind === "folder").map(row => {
+      const parent = byId.get(row.parent_id!);
+      return {
+        id: row.id, name: row.name, deletedAt: row.deleted_at,
+        parent: parent?.name, available: !!parent && active.has(parent.id),
+      };
+    }).sort((a, b) => Date.parse(b.deletedAt!) - Date.parse(a.deletedAt!));
+    return Response.json({ owner, nodes, trash }, { headers });
   } catch {
     return Response.json({ error: "Archive unavailable." }, { status: 503, headers });
   }

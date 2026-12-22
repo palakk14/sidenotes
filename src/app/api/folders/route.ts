@@ -32,9 +32,11 @@ async function saveFolder(request: Request, editing: boolean) {
   }
   if (!(await getOwner())) return fail("Sign in again to manage folders.", 401);
   const body = await request.json().catch(() => null);
+  const trash = editing && body?.action === "trash";
+  const restore = editing && body?.action === "restore";
   const moving = editing && body?.action === "move";
   const name = typeof body?.name === "string" ? body.name.trim() : "";
-  if (!moving && (!name || name.length > 120 || name === "." || name === ".." || /[/\\]|\p{Cc}/u.test(name))) {
+  if (!trash && !restore && !moving && (!name || name.length > 120 || name === "." || name === ".." || /[/\\]|\p{Cc}/u.test(name))) {
     return fail("Use 1–120 characters without slashes or control characters.", 400);
   }
   const { visibility = "private", parentId = null } = body;
@@ -48,9 +50,38 @@ async function saveFolder(request: Request, editing: boolean) {
   if (!folders) return fail("Couldn’t load archive folders.", 503);
   if (editing) {
     if (typeof body.id !== "string" || !uuid.test(body.id)) return fail("Invalid folder.", 400);
+    if (restore) {
+      const { data: removed, error } = await db.from("nodes")
+        .select("id,name,parent_id,deleted_batch_id").eq("id", body.id)
+        .eq("kind", "folder").not("deleted_at", "is", null).maybeSingle();
+      if (error) return fail("Couldn’t load Trash.", 503);
+      if (!removed?.deleted_batch_id) return fail("Folder no longer in Trash.", 404);
+      const parent = folders.find(folder => folder.id === removed.parent_id);
+      if (!parent) return fail("Restore the parent folder first.", 409);
+      if (folders.some(folder => folder.parentId === parent.id && folder.name === removed.name)) {
+        return fail("Rename the existing folder in " + parent.path + " before restoring.", 409);
+      }
+      const result = await db.from("nodes")
+        .update({ deleted_at: null, deleted_batch_id: null, original_parent_id: null })
+        .eq("id", removed.id).eq("deleted_batch_id", removed.deleted_batch_id)
+        .eq("parent_id", parent.id).select("id,name").maybeSingle();
+      if (result.error || !result.data) return fail("Couldn’t restore this folder. Refresh and retry.", 409);
+      return Response.json({ folder: result.data, destination: parent.path }, { headers });
+    }
     const target = folders.find(folder => folder.id === body.id);
     if (!target) return fail("Folder no longer available.", 404);
     if (!target.parentId) return fail("My Archives cannot be changed.", 403);
+    if (trash) {
+      // Archive queries only traverse active parents. Keep the subtree attached
+      // so restoring this folder leaves separately trashed children untouched.
+      const { data, error } = await db.from("nodes").update({
+        deleted_at: new Date().toISOString(), deleted_batch_id: crypto.randomUUID(),
+        original_parent_id: target.parentId,
+      }).eq("id", target.id).eq("kind", "folder").eq("parent_id", target.parentId)
+        .is("deleted_at", null).select("id,name").maybeSingle();
+      if (error || !data) return fail("Couldn’t move this folder to Trash. Refresh and retry.", 409);
+      return Response.json({ folder: data }, { headers });
+    }
     const destination = folders.find(folder => folder.id === (moving ? parentId : target.parentId));
     if (!destination) return fail("Choose an available destination.", 404);
     if (moving) {

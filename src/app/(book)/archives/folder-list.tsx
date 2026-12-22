@@ -3,7 +3,7 @@
 import { showFolderMenu, startTouchDrag } from "./touch-drag";
 import Link from "next/link";
 import { useEffect, useRef, useState, type DragEvent, type FormEvent } from "react";
-import { NoMatches, SearchField } from "../controls";
+import { FolderDialog, NoMatches, SearchField } from "../controls";
 import { Button, PaperState } from "../ui";
 
 type Item = {
@@ -13,7 +13,8 @@ type Item = {
   name: string;
   privatePath: boolean;
 };
-type Archive = { owner: boolean; nodes?: Item[]; topLevel?: { name: string }[] };
+type Removed = { id: string; name: string; parent: string; available: boolean; deletedAt: string };
+type Archive = { trash?: Removed[]; owner: boolean; nodes?: Item[]; topLevel?: { name: string }[] };
 
 export function FolderList({ folder }: { folder?: string }) {
   const [archive, setArchive] = useState<Archive>();
@@ -27,8 +28,9 @@ export function FolderList({ folder }: { folder?: string }) {
       options.current.querySelector("summary")?.focus();
     }
   }
+  const [inTrash, setInTrash] = useState(false);
   const [list, setList] = useState(false);
-  const [mode, setMode] = useState<"create" | { action: "rename" | "move"; item: Item } | null>(null);
+  const [mode, setMode] = useState<"create" | { action: "rename" | "move" | "trash"; item: Item } | null>(null);
   const editing = mode && mode !== "create" ? mode : null;
   const renaming = editing?.action === "rename" ? editing.item : null;
   const moving = editing?.action === "move" ? editing.item : null;
@@ -124,6 +126,7 @@ export function FolderList({ folder }: { folder?: string }) {
 
   function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (editing?.action === "trash") return saveFolder({ action: "trash", id: editing.item.id });
     const form = new FormData(event.currentTarget);
     return saveFolder(moving ? { action: "move", id: moving.id, parentId: form.get("parentId") }
       : renaming ? { id: renaming.id, name: form.get("name") }
@@ -146,7 +149,11 @@ export function FolderList({ folder }: { folder?: string }) {
       }
       setMode(null);
       setQuery("");
-      setMessage(payload.action === "move" ? `Moved ${result.folder.name} to ${result.destination}` : (renaming ? "Renamed to " : "Created ") + result.folder.name);
+      const name = result.folder.name;
+      if (payload.action === "trash") setMessage(`Moved ${name} to Trash.`);
+      else if (payload.action === "restore") setMessage(`Restored ${name} to ${result.destination}.`);
+      else if (payload.action === "move") setMessage(`Moved ${name} to ${result.destination}`);
+      else setMessage((renaming ? "Renamed to " : "Created ") + name);
       setRevision(n => n + 1);
     } catch {
       setMessage("Couldn’t confirm the save. Refresh before trying again.");
@@ -154,6 +161,71 @@ export function FolderList({ folder }: { folder?: string }) {
       setBusy(false);
     }
   }
+
+  function dismiss() {
+    setMessage("");
+    setMode(null);
+  }
+
+  const form = archive.owner && mode && (
+    <form className="folder-form" onSubmit={save}>
+      {editing?.action === "trash" ? (
+        <>
+          <p>Move “{editing.item.name}” and its contents to Trash? You can restore them later.</p>
+          <Button type="submit" disabled={busy}>{busy ? "Moving…" : "Move to Trash"}</Button>
+        </>
+      ) : moving ? (
+        <>
+          <label>Move “{moving.name}” to
+            <select name="parentId" required defaultValue="" autoFocus disabled={busy}>
+              <option disabled value="">{destinations.length ? "Choose a folder" : "No other folders available"}</option>
+              {destinations.map(([id, path]) => (
+                <option key={id} value={id}>{path}{byId.get(id)?.privatePath ? " · Private" : ""}</option>
+              ))}
+            </select>
+          </label>
+          {moving.privatePath && <span>This folder will stay private after moving.</span>}
+          <Button type="submit" disabled={busy || !destinations.length}>{busy ? "Moving…" : "Move here"}</Button>
+        </>
+      ) : (
+        <>
+          <label>{renaming ? "New folder name" : "Folder name"}<input key={renaming?.id} defaultValue={renaming?.name ?? ""} name="name" autoFocus required maxLength={120} /></label>
+          {!renaming && <label>Visibility<select name="visibility" defaultValue="private">
+            <option value="private">Private</option>
+            <option value="public">Public</option>
+          </select></label>}
+          {!renaming && current?.privatePath && <span>This parent keeps all its contents private.</span>}
+          <Button type="submit" disabled={busy}>{busy ? "Saving…" : renaming ? "Save name" : "Create folder"}</Button>
+        </>
+      )}
+      <button className="folder-cancel" type="button" disabled={busy} onClick={dismiss}>Cancel</button>
+      {message && <p role="alert">{message}</p>}
+    </form>
+  );
+
+  if (inTrash && archive.owner) return (
+    <div className="archive-view">
+      <div className="archive-header">
+        <h1>Trash</h1>
+        <Button disabled={busy} onClick={() => { setInTrash(false); setMessage(""); }}>Back to archive</Button>
+      </div>
+      {message && <p role="status">{message}</p>}
+      {!archive.trash?.length ? <PaperState message="Trash is empty." /> : (
+        <div className="archive-rows">
+          {archive.trash.map(item => (
+            <div key={item.id}>
+              <div>{item.name}
+                <small className="trash-info">From {item.parent} · {new Date(item.deletedAt).toLocaleDateString()}</small>
+                {!item.available && <small>Restore the parent folder first.</small>}
+              </div>
+              <Button disabled={busy || !item.available}
+                onClick={() => saveFolder({ action: "restore", id: item.id })}>Restore</Button>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
 
   return (
     <div className="archive-view">
@@ -181,40 +253,22 @@ export function FolderList({ folder }: { folder?: string }) {
                   New folder
                 </button>
               )}
+              {archive.owner && !mode && (
+                <button type="button" disabled={busy} onClick={() => { closeOptions(); setMessage(""); setInTrash(true); }}>
+                  Trash
+                </button>
+              )}
             </div>
           </details>
         </div>
       </div>
-      {archive.owner && mode && (
-        <form className="folder-form" onSubmit={save}>
-          {moving ? (
-            <>
-              <label>Move “{moving.name}” to
-                <select name="parentId" required defaultValue="" autoFocus disabled={busy}>
-                  <option disabled value="">{destinations.length ? "Choose a folder" : "No other folders available"}</option>
-                  {destinations.map(([id, path]) => (
-                    <option key={id} value={id}>{path}{byId.get(id)?.privatePath ? " · Private" : ""}</option>
-                  ))}
-                </select>
-              </label>
-              {moving.privatePath && <span>This folder will stay private after moving.</span>}
-              <Button type="submit" disabled={busy || !destinations.length}>{busy ? "Moving…" : "Move here"}</Button>
-            </>
-          ) : (
-            <>
-              <label>{renaming ? "New folder name" : "Folder name"}<input key={renaming?.id} defaultValue={renaming?.name ?? ""} name="name" autoFocus required maxLength={120} /></label>
-              {!renaming && <label>Visibility<select name="visibility" defaultValue="private">
-                <option value="private">Private</option>
-                <option value="public">Public</option>
-              </select></label>}
-              {!renaming && current?.privatePath && <span>This parent keeps all its contents private.</span>}
-              <Button type="submit" disabled={busy}>{busy ? "Saving…" : renaming ? "Save name" : "Create folder"}</Button>
-            </>
-          )}
-          <button type="button" disabled={busy} onClick={() => { setMessage(""); setMode(null); }}>Cancel</button>
-        </form>
+      {mode && archive.owner && (
+        <FolderDialog title={mode === "create" ? "New folder" : moving ? "Move folder" : renaming ? "Rename folder" : "Delete folder"}
+          busy={busy} dismiss={dismiss}>
+          {form}
+        </FolderDialog>
       )}
-      {message && <p role="status">{message}</p>}
+      {message && !mode && <p role="status">{message}</p>}
       {archive.topLevel && <p>Only top-level folders are available right now.</p>}
       {!items.length ? <PaperState message="This folder is empty." /> :
         !results.length ? <NoMatches clear={() => setQuery("")} /> : (
@@ -253,12 +307,12 @@ export function FolderList({ folder }: { folder?: string }) {
                   <Link draggable={false} href={`/archives/${item.id}`}>{content}</Link>
                   {!mode && !busy && (
                     <div className="folder-menu" popover="auto">
-                      {(["rename", "move"] as const).map(action => (
+                      {(["rename", "move", "trash"] as const).map(action => (
                         <button key={action} type="button" onClick={event => {
                           event.currentTarget.parentElement?.hidePopover();
                           setMessage("");
                           setMode({ action, item });
-                        }}>{action === "rename" ? "Rename" : "Move"}</button>
+                        }}>{action === "rename" ? "Rename" : action === "move" ? "Move" : "Delete"}</button>
                       ))}
                     </div>
                   )}

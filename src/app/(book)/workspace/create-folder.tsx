@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, type FormEvent } from "react";
+import { FolderDialog } from "../controls";
 import { Button } from "../ui";
 import { FolderBrowser } from "./folder-browser";
 import { SampleFolders } from "./sample-folders";
@@ -10,6 +11,7 @@ type Destination = { id: string; path: string; privatePath: boolean };
 export function WorkspaceFolders() {
   const [folders, setFolders] = useState<Destination[]>([]);
   const [parentId, setParentId] = useState("");
+  const [destination, setDestination] = useState<string | null>(null);
   const [visibility, setVisibility] = useState("private");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
@@ -62,15 +64,16 @@ export function WorkspaceFolders() {
     try {
       const response = await fetch("/api/folders", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name, parentId: parentId || null, visibility }),
+        body: JSON.stringify({ name, parentId: destination || null, visibility }),
       });
       const data = await response.json();
       if (!response.ok) {
         setMessage(data.error);
-        if (response.status === 401) setFolders([]);
+        if (response.status === 401) { setFolders([]); setDestination(null); }
         return;
       }
-      form.reset();
+      openFolder(destination ?? "");
+      setDestination(null);
       setVisibility("private");
       setMessage("Created " + data.path);
       setRevision(n => n + 1);
@@ -81,35 +84,47 @@ export function WorkspaceFolders() {
     }
   }
 
+  function dismiss() {
+    setDestination(null);
+    setVisibility("private");
+    setMessage("");
+  }
+
   return <>
     {folders.length > 0 && (
       <>
       <FolderBrowser key={parentId + ":" + revision} id={parentId || folders[0].id} open={openFolder} />
       <section className="live-folders">
-        <h2>New folder</h2>
-        <form className="folder-form" onSubmit={submit}>
-          <label>Folder name<input required name="name" maxLength={120} placeholder="Summer memories" /></label>
-          <label>Save inside
-            <select value={parentId} onChange={e => openFolder(e.target.value)}>
-              {folders.map((folder, index) => (
-                <option key={folder.id} value={index === 0 ? "" : folder.id}>{folder.path}</option>
-              ))}
-            </select>
-          </label>
-          <label>Visibility
-            <select value={visibility} onChange={e => setVisibility(e.target.value)}>
-              <option value="private">Private</option>
-              <option value="public">Public</option>
-            </select>
-          </label>
-          {visibility === "public" && folders.find(f => f.id === parentId)?.privatePath &&
-            <span>A private parent keeps this folder hidden from visitors.</span>}
-          <Button type="submit" disabled={busy}>{busy ? "Saving…" : "Create folder"}</Button>
-        </form>
+        <Button aria-haspopup="dialog" onClick={() => { setMessage(""); setDestination(parentId); }}>New folder</Button>
+        {destination !== null && (
+          <FolderDialog title="New folder" busy={busy} dismiss={dismiss}>
+            <form className="folder-form" onSubmit={submit}>
+              <label>Folder name<input required name="name" maxLength={120} placeholder="Summer memories" /></label>
+              <label>Save inside
+                <select value={destination} onChange={e => { setDestination(e.target.value); setMessage(""); }}>
+                  {folders.map((folder, index) => (
+                    <option key={folder.id} value={index === 0 ? "" : folder.id}>{folder.path}</option>
+                  ))}
+                </select>
+              </label>
+              <label>Visibility
+                <select value={visibility} onChange={e => setVisibility(e.target.value)}>
+                  <option value="private">Private</option>
+                  <option value="public">Public</option>
+                </select>
+              </label>
+              {visibility === "public" && folders.find(f => f.id === destination)?.privatePath &&
+                <span>A private parent keeps this folder hidden from visitors.</span>}
+              <Button type="submit" disabled={busy}>{busy ? "Saving…" : "Create folder"}</Button>
+              <button className="folder-cancel" type="button" disabled={busy} onClick={dismiss}>Cancel</button>
+              {message && <p role="alert">{message}</p>}
+            </form>
+          </FolderDialog>
+        )}
       </section>
       </>
     )}
-    {message && <p role="status">{message}</p>}
+    {destination === null && message && <p role="status">{message}</p>}
     {failed && <Button onClick={() => { setFailed(false); setRevision(n => n + 1); }}>Retry loading folders</Button>}
     <SampleFolders key={revision} />
   </>;

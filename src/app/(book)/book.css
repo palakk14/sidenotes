@@ -239,7 +239,7 @@ main.book {
 .archive-options button { display:block; width:100%; padding:0 1rem; min-height:42px; text-align:left; white-space:nowrap; border-radius:9px; font:bold .9rem Arial,sans-serif; }
 .archive-options button:hover,.archive-options button:focus-visible { background:#ffe9ee; }
 .archive-actions:has([data-open="true"]) { flex:auto; }
-.archive-view .folder-form button[type="button"] { cursor:pointer; color:#781337; min-height:42px; }
+.folder-dialog .folder-cancel { cursor:pointer; color:#781337; min-height:42px; }
 .archive-rows { margin-top:1.5rem; }
 .archive-rows > * { display:flex; align-items:center; gap:.5rem; justify-content:space-between; padding:1rem 0; border-bottom:1px solid #cdabb3; font:1.2rem Georgia,serif; }
 .archive-rows small { flex:none; color:#781337; }
@@ -261,3 +261,9 @@ main.book {
   -webkit-user-select:none;
   user-select:none;
 }
+.archive-rows .trash-info { display:block; margin-top:.4rem; font:normal .85rem Arial,sans-serif; }
+.folder-dialog .folder-form { margin:0; grid-template-columns:auto auto; align-items:center; gap:1rem; }
+.folder-dialog .folder-form > :not(button) { grid-column:1 / -1; }
+.folder-dialog .folder-form .paper-button { width:auto; justify-self:end; }
+.folder-dialog .folder-form [role="alert"] { color:#91143f; }
+.folder-dialog .folder-form p { text-align:center; }
