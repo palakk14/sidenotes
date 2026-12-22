@@ -1,3 +1,4 @@
+import { IdentityPrompt } from "./identity-prompt";
 import Link from "next/link";
 import { entries, folders, photos } from "./content";
 import { ScrollReveal } from "./scroll-reveal";
@@ -66,6 +67,7 @@ export function Chapters() {
         <strong>Palak’s Productions ♡</strong>
         <a href="https://github.com/palakk14">GitHub</a>
         <Link href="/workspace">Workspace preview</Link>
+        <IdentityPrompt />
         <a href="#home">Back to top ↑</a>
       </footer>
     </ScrollReveal>

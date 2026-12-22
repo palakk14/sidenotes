@@ -1,4 +1,4 @@
--- Run on a fresh test database after applying both migrations. No fixtures persist.
+-- Run on a fresh test database after applying migrations. No fixtures persist.
 begin;
 do $$
 declare
@@ -17,7 +17,7 @@ begin
   assert not exists (select from public.entries);
   assert (select count(*) from pg_class where oid in ('public.nodes'::regclass,'public.entries'::regclass) and relrowsecurity) = 2;
   assert not has_table_privilege('anon','public.entries','SELECT');
-  assert not has_table_privilege('authenticated','public.nodes','INSERT');
+  assert not has_table_privilege('authenticated','public.nodes','DELETE');
 
   begin
     delete from public.nodes where id = root_id;
