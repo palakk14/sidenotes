@@ -116,3 +116,32 @@ begin
   assert public.clear_archive_trash('{}')=0;
 end $$;
 rollback;
+
+begin;
+insert into auth.users values ('00000000-0000-4000-8000-000000000001');
+insert into sidenotes_private.owner_config(user_id) select id from auth.users;
+set local role authenticated;
+set local request.jwt.claim.sub = '00000000-0000-4000-8000-000000000001';
+do $$
+declare parent uuid := (select id from public.nodes where parent_id is null);
+begin
+  perform public.save_entry_draft(null,parent,'Older','draft','2026-12-23','{}','public','standard',false);
+  perform public.save_entry_draft(null,parent,'Newer','draft','2025-01-01','{}','public','standard',true);
+  perform public.save_entry_draft(null,parent,'Unpublished','draft',current_date,'{}','public','standard',false);
+  update public.entries set published_metadata=draft_metadata,published_content='{"text":"live"}',
+    status='published',published_at=now()-case when is_blog then interval '1 hour' else interval '1 day' end
+    where draft_metadata->>'title' in ('Older','Newer');
+  assert (select title from public.side_notes_feed(true) limit 1)='Newer';
+  assert (select count(*) from public.side_notes_feed(true))=2;
+  assert not exists(select from public.side_notes_feed(true) where body='draft');
+  update public.entries set pinned=true where draft_metadata->>'title'='Older';
+  assert (select title from public.side_notes_feed(true) limit 1)='Older';
+  update public.nodes set visibility='private' where name='Older';
+end $$;
+set local role anon;
+set local request.jwt.claim.sub = '';
+do $$ begin
+  assert (select count(*) from public.side_notes_feed(true))=1;
+  assert (select title='Newer' and body='live' from public.side_notes_feed(false));
+end $$;
+rollback;

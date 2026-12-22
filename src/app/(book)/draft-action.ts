@@ -32,7 +32,7 @@ export async function publishDraft(id: string, version: string, expectedTitle: s
   if (!(await getOwner())) return { error: "Sign in again before publishing." };
   const db = await createClient();
   const { data: draft, error } = await db.from("entries")
-    .select("draft_content,draft_metadata,entry_date,updated_at")
+    .select("draft_content,draft_metadata,entry_date,updated_at,published_at")
     .eq("node_id", id).single();
   const stale = { error: "This entry changed. Reload and preview it again before publishing." };
   if (error || !draft || draft.updated_at !== version) return stale;
@@ -50,7 +50,7 @@ export async function publishDraft(id: string, version: string, expectedTitle: s
   const result = await db.from("entries").update({
     published_content: draft.draft_content,
     published_metadata: metadata,
-    published_at: new Date().toISOString(),
+    published_at: draft.published_at ?? new Date().toISOString(),
     entry_date: metadata.date ?? draft.entry_date,
     status: "published",
   }).eq("node_id", id).eq("updated_at", version).select("node_id").maybeSingle();
@@ -79,4 +79,14 @@ export async function entryOptions(id: string, move: boolean) {
   if (!node) throw new Error("Entry unavailable.");
   const folders = (await destinations(db)).filter(folder => folder.id !== node.parent_id);
   return { draft, folders };
+}
+
+export async function setPinned(id: string, pinned: boolean) {
+  if (!(await getOwner()) || typeof pinned !== "boolean") return false;
+  const db = await createClient();
+  const { data, error } = await db.from("entries").update({ pinned })
+    .eq("node_id", id).eq("status", "published").select("node_id").maybeSingle();
+  if (error || !data) return false;
+  revalidatePath("/", "layout");
+  return true;
 }

@@ -14,7 +14,7 @@ export function FileCard({ entry }: { entry: Entry }) {
   return (
     <Link href={`/entries/${entry.slug}`}>
       <small>{entry.date}</small>
-      <span>{entry.title}<em>{entry.folder}</em></span>
+      <span>{entry.pinned && <span aria-label="Pinned">★ </span>}{entry.title}<em>{entry.folder}</em></span>
       <span aria-hidden="true">↗</span>
     </Link>
   );

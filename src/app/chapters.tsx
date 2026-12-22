@@ -10,15 +10,16 @@ import "./chapters.css";
 function Notes({ items }: { items: Entry[] }) {
   return items.map(entry => (
     <details className="note" key={entry.slug}>
-      <summary><small>{entry.date}</small>{entry.title}</summary>
-      <p>{entry.body}</p>
+      <summary><small>{entry.pinned && <span aria-label="Pinned">★ </span>}{entry.date}</small>{entry.title}</summary>
+      <small>{entry.folder} · {entry.blog ? "Blog" : "Diary"}</small>
+      <p>{entry.body.length > 180 ? entry.body.slice(0, 180).trimEnd() + "…" : entry.body}</p>
       <Link href={`/entries/${entry.slug}`}>Open entry →</Link>
     </details>
   ));
 }
 
 export async function Chapters() {
-  const entries = (await readEntries()).entries.filter(entry => entry.feed);
+  const { entries } = await readEntries(true);
   return (
     <ScrollReveal>
       <section id="about">

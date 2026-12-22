@@ -7,14 +7,14 @@ import type { Entry } from "@/lib/supabase/entries";
 import { FolderDialog } from "./controls";
 import { Button, PrivateLock } from "./ui";
 
-import { entryOptions } from "./draft-action";
+import { entryOptions, setPinned } from "./draft-action";
 import { EditorDialog } from "./entry-editor";
 
 const labels = { edit: "Edit", move: "Move", privacy: "Visibility", trash: "Delete" };
 type Action = keyof typeof labels;
 
-function VisibilityMenu({ children, onOpen, card = false, dragProps }: {
-  children: ReactNode; onOpen: (action: Action) => void; card?: boolean; dragProps?: HTMLAttributes<HTMLElement>;
+function VisibilityMenu({ children, onOpen, card = false, dragProps, pinButton }: {
+  children: ReactNode; pinButton?: ReactNode; onOpen: (action: Action) => void; card?: boolean; dragProps?: HTMLAttributes<HTMLElement>;
 }) {
   const Tag = card ? "span" : "div";
   const press = useRef<{ x: number; y: number; time: number } | null>(null);
@@ -51,6 +51,7 @@ function VisibilityMenu({ children, onOpen, card = false, dragProps }: {
     }} {...dragProps}>
     {children}
     <span popover="auto" className="folder-menu">
+      {pinButton}
       {(Object.keys(labels) as Action[]).map(action => (
         <button key={action} type="button" aria-haspopup="dialog" onClick={event => {
           event.currentTarget.parentElement?.hidePopover();
@@ -62,15 +63,31 @@ function VisibilityMenu({ children, onOpen, card = false, dragProps }: {
 }
 
 export function EntryPrivacy({ entry, children, detail = false }: { entry: Entry; children: ReactNode; detail?: boolean }) {
-  return <EntryMenu id={entry.id} detail={detail}>
+  const [failed, setFailed] = useState(false);
+  const [pending, setPending] = useState(false);
+  const pinButton = entry.published && entry.feed && entry.pinned !== undefined && (
+    <button type="button" disabled={pending} onClick={async event => {
+      event.currentTarget.parentElement?.hidePopover();
+      setPending(true);
+      try {
+        setFailed(!await setPinned(entry.id, !entry.pinned));
+      } catch {
+        setFailed(true);
+      } finally {
+        setPending(false);
+      }
+    }}>{entry.pinned ? "Unpin" : "Pin to top"}</button>
+  );
+  return <EntryMenu id={entry.id} detail={detail} pinButton={pinButton}>
+    {failed && <small role="alert">Couldn’t update pin. Please retry.</small>}
     {children}
     {(entry.hidden_parent || entry.visibility === "private") && <PrivateLock />}
     {!detail && !entry.published && <small>Unpublished</small>}
   </EntryMenu>;
 }
 
-export function EntryMenu({ id, children, detail, card, dragProps, onChange }: {
-  id: string; children: ReactNode; detail?: boolean; card?: boolean; dragProps?: HTMLAttributes<HTMLElement>; onChange?: () => void;
+export function EntryMenu({ id, children, detail, card, dragProps, onChange, pinButton }: {
+  id: string; children: ReactNode; pinButton?: ReactNode; detail?: boolean; card?: boolean; dragProps?: HTMLAttributes<HTMLElement>; onChange?: () => void;
 }) {
   const router = useRouter();
   const [action, setAction] = useState<Action>();
@@ -121,7 +138,7 @@ export function EntryMenu({ id, children, detail, card, dragProps, onChange }: {
   }
 
   return <>
-    <VisibilityMenu dragProps={dragProps} card={card} onOpen={open}>{children}</VisibilityMenu>
+    <VisibilityMenu pinButton={pinButton} dragProps={dragProps} card={card} onOpen={open}>{children}</VisibilityMenu>
     {action && (action === "edit" && entry
       ? <EditorDialog entry={entry} dismiss={dismiss} onSave={onChange} />
       : <FolderDialog title={action === "privacy" ? "Entry visibility" : labels[action] + " entry"} busy={busy} dismiss={dismiss}>
