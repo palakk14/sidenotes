@@ -21,7 +21,7 @@ export default async function Entry({ params }: PageProps<"/entries/[slug]">) {
     <h1>{entry.title}</h1>
     <p>{entry.body}</p>
     <div className="book-links">
-      <Link href={`/archives/${entry.folder.toLowerCase()}`}>{entry.folder} folder</Link>
+      <Link href="/archives">My Archives</Link>
       <Link href="/entries">All entries</Link>
       {entry.blog && <Link href="/blogs">All blogs</Link>}
     </div>

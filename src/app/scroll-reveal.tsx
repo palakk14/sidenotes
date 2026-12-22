@@ -5,7 +5,7 @@ import { useEffect, useRef, type ReactNode } from "react";
 const targets = [
   "section > small", "h2:not(#identity-title)", ".about-copy > :not(h2)",
   "#recent-entries > :not(h2)", "#blogs > details",
-  ".folders > details", ".album > div", "footer",
+  ".folders", ".album > div", "footer",
 ].join(", ");
 
 export function ScrollReveal({ children }: { children: ReactNode }) {

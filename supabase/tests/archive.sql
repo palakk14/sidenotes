@@ -85,3 +85,23 @@ begin
 end;
 $$;
 rollback;
+
+begin;
+update public.nodes set visibility='private' where name='College';
+update public.nodes set deleted_at=now(), deleted_batch_id=gen_random_uuid() where name='Personal';
+insert into public.nodes(parent_id,name,kind,visibility)
+  select id,'Working title','entry','public' from public.nodes where name in ('Blogs','First Year','Daily Journal');
+insert into public.entries(node_id,slug,status,published_at,published_metadata,published_content)
+  select id,id::text,'published',now(),'{"title":"Live title"}','{}' from public.nodes where kind='entry';
+insert into public.nodes(parent_id,name,kind,visibility)
+  select id,'Draft','entry','public' from public.nodes where name='Blogs';
+insert into public.entries(node_id,slug) select id,'draft' from public.nodes where name='Draft';
+set local role anon;
+do $$ begin
+  assert (select count(*) from public.public_archive_index() where kind='entry') = 1;
+  assert (select name from public.public_archive_index() where kind='entry') = 'Live title';
+  assert not exists (select from public.public_archive_index() where name in
+    ('College','First Year','Second Year','Personal','Daily Journal','Draft','Working title'));
+  assert exists (select from public.public_archive_index() where name='Internships');
+end $$;
+rollback;

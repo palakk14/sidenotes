@@ -1,6 +1,7 @@
 import { IdentityPrompt } from "./identity-prompt";
 import Link from "next/link";
-import { entries, folders, photos } from "./content";
+import { ArchivePreview } from "./archive-preview";
+import { entries, photos } from "./content";
 import { ScrollReveal } from "./scroll-reveal";
 import { Polaroid } from "./polaroid";
 import "./chapters.css";
@@ -38,15 +39,7 @@ export function Chapters() {
       <section id="archives">
         <small>03 / By folder</small>
         <h2>My Archives</h2>
-        <div className="folders">
-          {folders.slice(0, 3).map(folder => (
-            <details key={folder} id={folder === "Professional" ? "portfolio" : undefined}>
-              <summary>{folder}</summary>
-              <Link href={`/archives/${folder.toLowerCase()}`}>Open folder →</Link>
-              <Notes items={entries.filter(entry => entry.folder === folder)} />
-            </details>
-          ))}
-        </div>
+        <ArchivePreview />
         <Link href="/archives">Browse archives →</Link>
       </section>
       <section id="blogs">
