@@ -282,3 +282,14 @@ main.book {
 .entry-detail:has(.private-lock) h1 { padding-right:2rem; }
 .visibility-target { position:relative; -webkit-touch-callout:none; }
 .visibility-target > .entry-detail { padding-right:1.5rem; }
+.folder-dialog:has(.draft-editor) { width:min(95vw,590px); max-height:92dvh; }
+.folder-dialog .draft-editor { gap:.75rem; grid-template-columns:repeat(2,minmax(0,1fr)); }
+.draft-editor textarea { resize:vertical; min-height:7rem; padding:.8rem; background:#fffaf4; border:1px solid #bd7790; border-radius:8px; font:1rem/1.55 Georgia,serif; color:var(--ink); }
+.draft-editor p { font: .9rem/1.4 Arial,sans-serif; }
+.entry-text { white-space:pre-wrap; overflow-wrap:anywhere; }
+@media(min-width:500px) {
+  .folder-dialog .draft-editor label:has([name=parent],[name=date]) { grid-column:1; }
+  .folder-dialog .draft-editor label:has([name=editor],[name=tags]) { grid-column:2; }
+}
+.entry-options button { cursor:pointer; color:#781337; }
+.active-folder { border:1px solid #d8a1ad; border-radius:18px; padding:.35rem .8rem; background:#ffe9ee; color:#781337; margin-bottom:.75rem; cursor:pointer; }

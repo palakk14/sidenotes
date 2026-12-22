@@ -9,6 +9,6 @@ export default async function Blogs() {
   return <>
     <small>Longer reads</small>
     <h1>Blogs</h1>
-    <EntryList owner={owner} items={entries.filter(entry => owner || entry.feed).filter(entry => entry.blog)} />
+    <EntryList blog owner={owner} items={entries.filter(entry => owner || entry.feed).filter(entry => entry.blog)} />
   </>;
 }

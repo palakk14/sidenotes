@@ -82,7 +82,7 @@ export function FolderDialog({ title, children, busy, dismiss }: {
   useEffect(() => {
     const element = dialog.current!;
     element.showModal();
-    element.querySelector<HTMLElement>("input, select, .folder-cancel")?.focus();
+    element.querySelector<HTMLElement>("input:not([type=hidden]), select, .folder-cancel")?.focus();
     return () => element.close();
   }, []);
 

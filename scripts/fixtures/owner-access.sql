@@ -21,6 +21,18 @@ begin
   update public.entries set draft_content='{"text":"test"}' where node_id=note;
   assert exists(select from public.read_side_notes() where slug='private-note' and body='test' and not published);
   assert (select draft_content->>'text' from public.entries where node_id=note) = 'test';
+  perform public.save_entry_draft(null,(select id from public.nodes where parent_id is null),
+    'My draft','First','2026-12-19',array['notes'],'private','standard',false);
+  select id into strict note from public.nodes where name='My draft';
+  perform public.save_entry_draft(note,null,'Revised','Second','2026-12-20',array['life'],'public','standard',false);
+  assert exists(select from public.entries where node_id=note and status='draft' and
+    draft_content->>'text'='Second' and entry_date='2026-12-20' and draft_metadata->'tags'='["life"]'::jsonb);
+  assert not exists(select from public.public_archive_index() where id=note);
+  update public.entries set status='published',published_at=now(),published_metadata=draft_metadata,
+    published_content=draft_content where node_id=note;
+  perform public.save_entry_draft(note,null,'Secret edits','Third','2026-12-22',array['draft'],'public','standard',false);
+  assert exists(select from public.entries where node_id=note and published_content->>'text'='Second'
+    and published_metadata->>'title'='Revised' and entry_date='2026-12-20');
   insert into storage.objects values ('sidenotes-private','sample.jpg');
   assert (select count(*) from storage.objects) = 1;
   begin
