@@ -2,19 +2,14 @@
 
 import { EditorDialog } from "./entry-editor";
 import { EntryPrivacy } from "./entry-privacy";
-import { useRef, useState } from "react";
+import { SectionOptions } from "./section-options";
+import { useState } from "react";
 import type { Entry } from "@/lib/supabase/entries";
 import { FileCard, PaperState } from "./ui";
 import { FolderDialog, NoMatches, SearchField } from "./controls";
 
 export function EntryList({ items, owner, blog }: { items: Entry[]; owner: boolean; blog?: boolean }) {
-  const menu = useRef<HTMLDetailsElement>(null);
   const [dialog, setDialog] = useState<"new" | "filter" | null>(null);
-  function closeMenu() {
-    if (!menu.current) return;
-    menu.current.open = false;
-    menu.current.querySelector("summary")?.focus();
-  }
   const [query, setQuery] = useState("");
   const [folder, setFolder] = useState("");
   const folders = [...new Set(items.map(item => item.folder))].sort();
@@ -31,21 +26,8 @@ export function EntryList({ items, owner, blog }: { items: Entry[]; owner: boole
         <div className="paper-tools">
           <SearchField label="Search entries" value={query} onChange={setQuery} />
           {(owner || folders.length > 1) && (
-            <details ref={menu} className="archive-options entry-options"
-              onKeyDown={event => { if (event.key === "Escape") closeMenu(); }}
-              onBlur={event => {
-                if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false;
-              }}>
-              <summary aria-label={blog ? "Blog options" : "Entry options"}>•••</summary>
-              <div onMouseDown={event => event.preventDefault()}>
-                {owner && <button type="button" aria-haspopup="dialog" onClick={() => {
-                  closeMenu(); setDialog("new");
-                }}>{blog ? "New blog post" : "New entry"}</button>}
-                <button type="button" aria-haspopup="dialog" onClick={() => {
-                  closeMenu(); setDialog("filter");
-                }}>Filter</button>
-              </div>
-            </details>
+            <SectionOptions owner={owner} section={blog ? "blogs" : "entries"}
+              create={() => setDialog("new")} filter={() => setDialog("filter")} />
           )}
         </div>
       )}

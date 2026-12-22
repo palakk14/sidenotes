@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { destinations } from "@/lib/supabase/folders";
 import { getOwner } from "@/lib/supabase/owner";
 import { createClient } from "@/lib/supabase/server";
 
@@ -10,7 +11,9 @@ export async function saveDraft(form: FormData) {
   if (!title || title.length > 160 || title.includes("/")) {
     return { error: "Enter a title of up to 160 characters without slashes." };
   }
-  const tags = [...new Set(String(form.get("tags") ?? "").split(",").map(t => t.trim()).filter(Boolean))];
+  const customTags = String(form.get("tags") ?? "").split(",");
+  const tags = [...new Set([...form.getAll("selectedTag").map(String), ...customTags]
+    .map(tag => tag.trim()).filter(Boolean))];
   const db = await createClient();
   const { data, error } = await db.rpc("save_entry_draft", {
     p_id: form.get("id"), p_parent: form.get("parent"), p_title: title,
@@ -23,4 +26,57 @@ export async function saveDraft(form: FormData) {
     : "Couldn’t save this draft. Check your folder and try again." };
   revalidatePath("/", "layout");
   return { slug: String(data) };
+}
+
+export async function publishDraft(id: string, version: string, expectedTitle: string, hidden: boolean) {
+  if (!(await getOwner())) return { error: "Sign in again before publishing." };
+  const db = await createClient();
+  const { data: draft, error } = await db.from("entries")
+    .select("draft_content,draft_metadata,entry_date,updated_at")
+    .eq("node_id", id).single();
+  const stale = { error: "This entry changed. Reload and preview it again before publishing." };
+  if (error || !draft || draft.updated_at !== version) return stale;
+  const { data: node } = await db.from("nodes").select("name,parent_id,visibility")
+    .eq("id", id).eq("kind", "entry").is("deleted_at", null).single();
+  if (!node || node.name !== expectedTitle) return stale;
+  const parent = (await destinations(db)).find(folder => folder.id === node.parent_id);
+  if (!parent || (parent.privatePath || node.visibility === "private") !== hidden) return stale;
+  const title = node.name.trim();
+  const text = draft.draft_content.text;
+  if (!title || typeof text !== "string" || !text.trim()) {
+    return { error: "Add a title and some text before publishing." };
+  }
+  const metadata = { ...draft.draft_metadata, title };
+  const result = await db.from("entries").update({
+    published_content: draft.draft_content,
+    published_metadata: metadata,
+    published_at: new Date().toISOString(),
+    entry_date: metadata.date ?? draft.entry_date,
+    status: "published",
+  }).eq("node_id", id).eq("updated_at", version).select("node_id").maybeSingle();
+  if (result.error) return { error: "Couldn’t publish. Please try again." };
+  if (!result.data) return stale;
+  revalidatePath("/", "layout");
+  return { success: true };
+}
+
+export async function entryOptions(id: string, move: boolean) {
+  if (!(await getOwner())) throw new Error("Owner sign-in required.");
+  const { readEntries } = await import("@/lib/supabase/entries");
+  const entry = (await readEntries()).entries.find(item => item.id === id);
+  if (!entry) throw new Error("Entry unavailable.");
+  const db = await createClient();
+  const { data, error } = await db.from("entries")
+    .select("draft_metadata,entry_date,editor_type,updated_at")
+    .eq("node_id", id).single();
+  if (error || !data) throw new Error("Entry unavailable.");
+  const tags = data.draft_metadata.tags;
+  const draft = { ...entry, version: data.updated_at, editor: data.editor_type,
+    draftDate: data.draft_metadata.date ?? data.entry_date,
+    tags: Array.isArray(tags) ? tags.filter(tag => typeof tag === "string") : [] };
+  if (!move) return { draft, folders: [] };
+  const { data: node } = await db.from("nodes").select("parent_id").eq("id", id).single();
+  if (!node) throw new Error("Entry unavailable.");
+  const folders = (await destinations(db)).filter(folder => folder.id !== node.parent_id);
+  return { draft, folders };
 }

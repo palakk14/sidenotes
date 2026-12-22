@@ -45,14 +45,16 @@ export async function GET() {
     if (!owner) return Response.json({ owner, nodes }, { headers });
     const active = new Set(nodes.map(node => node.id));
     const byId = new Map(rows.map(row => [row.id, row]));
-    const trash = rows.filter(row => row.deleted_at && row.kind === "folder").map(row => {
+    const trash = rows.filter(row => row.deleted_at).map(row => {
       const parent = byId.get(row.parent_id!);
       return {
-        id: row.id, name: row.name, deletedAt: row.deleted_at,
+        id: row.id, name: row.name, kind: row.kind, deletedAt: row.deleted_at,
         parent: parent?.name, available: !!parent && active.has(parent.id),
       };
     }).sort((a, b) => Date.parse(b.deletedAt!) - Date.parse(a.deletedAt!));
-    return Response.json({ owner, nodes, trash }, { headers });
+    // Descendants of a trashed folder are excluded from the active tree too.
+    const trashIds = rows.filter(row => !active.has(row.id)).map(row => row.id);
+    return Response.json({ owner, nodes, trash, trashIds }, { headers });
   } catch {
     return Response.json({ error: "Archive unavailable." }, { status: 503, headers });
   }

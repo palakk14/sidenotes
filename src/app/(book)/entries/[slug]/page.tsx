@@ -1,5 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
-import { EntryEditor } from "../../entry-editor";
+import { EntryPreview } from "../../entry-preview";
+import { EntryEditor, type Draft } from "../../entry-editor";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { readEntries } from "@/lib/supabase/entries";
@@ -17,27 +18,35 @@ export async function generateMetadata({ params }: PageProps<"/entries/[slug]">)
 export default async function Entry({ params }: PageProps<"/entries/[slug]">) {
   const { owner } = await readEntries();
   const entry = await getEntry((await params).slug);
-  let draft;
+  let draft: Draft | undefined;
   if (owner) {
-    const db = await createClient();
-    const { data, error } = await db.from("entries").select("draft_metadata,entry_date,editor_type")
+    const db = await createClient(true);
+    const { data, error } = await db.from("entries").select("draft_metadata,entry_date,editor_type,updated_at,draft_content")
       .eq("node_id", entry.id).single();
     if (error) throw new Error("Couldn’t load this draft.");
     const tags = data.draft_metadata.tags;
-    draft = { ...entry, draftDate: data.draft_metadata.date ?? data.entry_date,
+    draft = { ...entry, version: data.updated_at, body: data.draft_content.text ?? entry.body, draftDate: data.draft_metadata.date ?? data.entry_date,
       tags: Array.isArray(tags) ? tags.filter(tag => typeof tag === "string") : [], editor: data.editor_type };
   }
   const detail = <div className="entry-detail">
-    <small>{draft?.draftDate ?? entry.date} · {entry.blog ? "Blog" : "Diary"}</small>
+    <div className="entry-meta">
+      <small>{draft ? new Date(draft.draftDate).toLocaleDateString("en-GB", {
+        day: "2-digit", month: "short", timeZone: "UTC",
+      }) : entry.date} · {entry.blog ? "Blog" : "Diary"}</small>
+      {draft && !entry.published && <small className="draft-label">Unpublished</small>}
+    </div>
     <h1>{entry.title}</h1>
-    {draft && <EntryEditor entry={draft} />}
+    {draft && <div className="entry-actions">
+      <EntryEditor entry={draft} />
+      <EntryPreview entry={draft} />
+    </div>}
     <p className="entry-text">{entry.body}</p>
-    {draft && draft.tags.length > 0 && <small>{draft.tags.join(" · ")}</small>}
+    {draft && draft.tags.length > 0 && <div className="entry-tags">{draft.tags.map(tag => <span key={tag}>#{tag}</span>)}</div>}
     <div className="book-links">
       <Link href="/archives">My Archives</Link>
       <Link href="/entries">All entries</Link>
       {entry.blog && <Link href="/blogs">All blogs</Link>}
     </div>
   </div>;
-  return owner ? <EntryPrivacy entry={entry}>{detail}</EntryPrivacy> : detail;
+  return owner ? <EntryPrivacy entry={entry} detail>{detail}</EntryPrivacy> : detail;
 }

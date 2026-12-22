@@ -1,3 +1,6 @@
+import { getOwner } from "@/lib/supabase/owner";
+import { createClient } from "@/lib/supabase/server";
+import { SectionOptions } from "../section-options";
 import { PhotoViewer } from "./photo-viewer";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -19,10 +22,12 @@ export default async function Gallery({ searchParams }: PageProps<"/gallery">) {
     );
   }
 
+  const owner = await getOwner(await createClient(true));
   return (
     <>
       <small>Camera roll · {photos.length} photos</small>
       <h1>Gallery</h1>
+      {owner && <div className="paper-tools"><SectionOptions section="gallery" owner /></div>}
       <div className="photo-grid">
         {photos.map(item => (
           <Link

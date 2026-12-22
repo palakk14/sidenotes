@@ -2,13 +2,15 @@ import { createServerClient, type CookieOptions } from "@supabase/ssr";
 import { cookies } from "next/headers";
 import { supabaseConfig } from "./config";
 
-export async function createClient() {
+export async function createClient(readOnly = false) {
   const { url, key } = supabaseConfig();
   const jar = await cookies();
   return createServerClient(url, key, {
     cookies: {
       getAll: () => jar.getAll(),
       setAll(changes) {
+        // Page renders cannot write cookies. The proxy persists session refreshes.
+        if (readOnly) return;
         for (const { name, value, options } of changes) {
           jar.set(name, value, { ...options, ...sessionOptions });
         }
@@ -17,7 +19,7 @@ export async function createClient() {
   });
 }
 
-const sessionOptions = {
+export const sessionOptions = {
   httpOnly: true,
   secure: process.env.NODE_ENV === "production",
   sameSite: "lax" as const,

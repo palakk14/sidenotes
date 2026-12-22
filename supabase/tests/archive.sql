@@ -182,3 +182,27 @@ do $$ begin
   assert not exists(select from public.read_side_notes() where slug='visibility-test');
 end $$;
 rollback;
+
+begin;
+insert into public.nodes(parent_id,name,kind,visibility)
+select id,'Restorable entry','entry','public' from public.nodes where name='College';
+insert into public.entries(node_id,slug,draft_content,published_content,published_metadata,status,published_at)
+select id,'restorable','{"text":"draft"}','{"text":"live"}','{"title":"Live"}','published',now()
+from public.nodes where name='Restorable entry';
+update public.nodes set deleted_at=now(), deleted_batch_id=gen_random_uuid(), original_parent_id=parent_id
+where name='Restorable entry';
+set local role anon;
+do $$ begin
+  assert not exists(select from public.read_side_notes() where slug='restorable');
+  assert not exists(select from public.public_archive_index() where name='Live');
+end $$;
+reset role;
+update public.nodes set deleted_at=null, deleted_batch_id=null, original_parent_id=null where name='Restorable entry';
+do $$ begin
+  assert exists(select from public.entries where slug='restorable' and draft_content->>'text'='draft');
+end $$;
+set local role anon;
+do $$ begin
+  assert exists(select from public.read_side_notes() where slug='restorable' and body='live');
+end $$;
+rollback;

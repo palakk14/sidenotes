@@ -1,10 +1,12 @@
 "use client";
 
+import { TrashIcon, TrashItemIcon } from "./trash-icons";
+import { clearTrash } from "./clear-trash";
 import { showFolderMenu, startTouchDrag } from "./touch-drag";
-import { VisibilityMenu } from "../entry-privacy";
+import { EntryMenu } from "../entry-privacy";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, type DragEvent, type FormEvent } from "react";
+import { useEffect, useRef, useState, type DragEvent, type TouchEvent, type MouseEvent, type FormEvent } from "react";
 import { FolderDialog, NoMatches, SearchField } from "../controls";
 import { Button, PaperState, PrivateLock } from "../ui";
 
@@ -24,10 +26,22 @@ const actions = {
 } as const;
 type Action = keyof typeof actions;
 
-type Removed = { id: string; name: string; parent: string; available: boolean; deletedAt: string };
-type Archive = { trash?: Removed[]; owner: boolean; nodes?: Item[]; topLevel?: { name: string }[] };
+type Removed = { kind: Item["kind"]; id: string; name: string; parent: string; available: boolean; deletedAt: string };
+type Archive = { trashIds?: string[]; trash?: Removed[]; owner: boolean; nodes?: Item[]; topLevel?: { name: string }[] };
 
-export function FolderList({ folder }: { folder?: string }) {
+const viewKey = "sidenotes.archive.view";
+let sessionList = false;
+
+function readListView() {
+  if (typeof window === "undefined") return false;
+  try {
+    return localStorage.getItem(viewKey) === "list";
+  } catch {
+    return sessionList;
+  }
+}
+
+export function FolderList({ folder, trashFrom }: { folder?: string; trashFrom?: string }) {
   const router = useRouter();
   const [archive, setArchive] = useState<Archive>();
   const [revision, setRevision] = useState(0);
@@ -40,8 +54,21 @@ export function FolderList({ folder }: { folder?: string }) {
       options.current.querySelector("summary")?.focus();
     }
   }
-  const [inTrash, setInTrash] = useState(false);
-  const [list, setList] = useState(false);
+  const [confirmation, setConfirmation] = useState<string[]>();
+  const [inTrash, setInTrash] = useState(Boolean(trashFrom));
+  const [list, setList] = useState(readListView);
+  function toggleView() {
+    closeOptions();
+    const next = !list;
+    setList(next);
+    sessionList = next;
+    try {
+      localStorage.setItem(viewKey, next ? "list" : "grid");
+    } catch {
+      // Retain the preference during navigation when storage is unavailable.
+    }
+  }
+
   const [mode, setMode] = useState<"create" | { action: Action; item: Item } | null>(null);
   const editing = mode && mode !== "create" ? mode : null;
   const [visibility, setVisibility] = useState<"public" | "private">("private");
@@ -113,6 +140,34 @@ export function FolderList({ folder }: { folder?: string }) {
     setHighlight(undefined);
   }
 
+  function dragSource(item: Item) {
+    return {
+      draggable: canDrag,
+      "data-dragging": dragged === item.id,
+      onTouchStart(event: TouchEvent<HTMLElement>) {
+        if (!canDrag || event.touches.length !== 1 || (event.target as Element).closest(".folder-menu")) return;
+        touch.current = startTouchDrag(event.currentTarget, event.nativeEvent.touches[0], {
+          activate: () => setDragged(item.id),
+          highlight: setHighlight,
+          finish: () => { touch.current = null; clearDrag(); },
+          drop: parentId => void saveFolder({ action: "move", id: item.id, kind: item.kind, parentId }),
+        });
+      },
+      onDragStart(event: DragEvent<HTMLElement>) {
+        if (!canDrag || touch.current) return event.preventDefault();
+        event.dataTransfer.effectAllowed = "move";
+        event.dataTransfer.setData("application/x-sidenotes-item", item.id);
+        setDragged(item.id);
+      },
+      onDragEnd: clearDrag,
+      onContextMenu(event: MouseEvent<HTMLElement>) {
+        if (!canDrag) return;
+        event.preventDefault();
+        if (!touch.current) showFolderMenu(event.currentTarget, event.clientX, event.clientY);
+      },
+    };
+  }
+
   function dropTarget(id: string) {
     if (!canDrag || !dragged || dragged === id) return {};
     return {
@@ -130,8 +185,8 @@ export function FolderList({ folder }: { folder?: string }) {
       onDrop(event: DragEvent<HTMLElement>) {
         event.preventDefault();
         clearDrag();
-        if (event.dataTransfer.getData("application/x-sidenotes-folder") === dragged) {
-          void saveFolder({ action: "move", id: dragged, parentId: id });
+        if (event.dataTransfer.getData("application/x-sidenotes-item") === dragged) {
+          void saveFolder({ action: "move", id: dragged, kind: byId.get(dragged)?.kind, parentId: id });
         }
       },
     };
@@ -242,26 +297,72 @@ export function FolderList({ folder }: { folder?: string }) {
     </form>
   );
 
+  async function emptyTrash() {
+    if (!confirmation || busy) return;
+    setBusy(true);
+    try {
+      const result = await clearTrash(confirmation);
+      if (result.error) setMessage(result.error);
+      else {
+        setMessage("Trash cleared.");
+        setArchive(previous => previous && { ...previous, trash: [], trashIds: [] });
+      }
+    } catch {
+      setMessage("Couldn’t confirm deletion. Check Trash before retrying.");
+    } finally {
+      setBusy(false);
+      setConfirmation(undefined);
+      setRevision(n => n + 1);
+    }
+  }
+
+  if (trashFrom && !archive.owner) return <PaperState message="Sign in to view Trash." />;
   if (inTrash && archive.owner) return (
-    <div className="archive-view">
+    <div className="archive-view trash-view">
+      <button className="trash-back" disabled={busy} onClick={() => {
+        if (trashFrom) router.replace(`/${trashFrom}`);
+        else { setInTrash(false); setMessage(""); }
+      }}><span aria-hidden="true">←</span> Back to {trashFrom ?? "archive"}</button>
       <div className="archive-header">
         <h1>Trash</h1>
-        <Button disabled={busy} onClick={() => { setInTrash(false); setMessage(""); }}>Back to archive</Button>
+        {!!archive.trashIds?.length && <button type="button" className="trash-clear" aria-haspopup="dialog" disabled={busy}
+          onClick={() => { setMessage(""); setConfirmation(archive.trashIds); }}><TrashIcon />Clear Trash</button>}
       </div>
       {message && <p role="status">{message}</p>}
-      {!archive.trash?.length ? <PaperState message="Trash is empty." /> : (
-        <div className="archive-rows">
-          {archive.trash.map(item => (
-            <div key={item.id}>
-              <div>{item.name}
-                <small className="trash-info">From {item.parent} · {new Date(item.deletedAt).toLocaleDateString()}</small>
-                {!item.available && <small>Restore the parent folder first.</small>}
-              </div>
-              <Button disabled={busy || !item.available}
-                onClick={() => saveFolder({ action: "restore", id: item.id })}>Restore</Button>
-            </div>
-          ))}
+      {confirmation && <FolderDialog title="Clear Trash?" busy={busy} dismiss={() => setConfirmation(undefined)}>
+        <p>Permanently delete {confirmation.length} {confirmation.length === 1 ? "item" : "items"}, including everything inside trashed folders? This cannot be undone.</p>
+        <div className="entry-actions">
+          <button type="button" className="folder-cancel" disabled={busy} onClick={() => setConfirmation(undefined)}>Cancel</button>
+          <Button disabled={busy} onClick={emptyTrash}>{busy ? "Clearing…" : "Delete permanently"}</Button>
         </div>
+      </FolderDialog>}
+      {!archive.trash?.length ? (
+        <div className="trash-empty">
+          <TrashIcon empty />
+          <h2>Trash is empty.</h2>
+          <p>Deleted folders and entries will appear here.</p>
+        </div>
+      ) : (
+        <ul className="trash-list">
+          {archive.trash.map(item => (
+            <li key={item.id}>
+              <TrashItemIcon folder={item.kind === "folder"} />
+              <div>
+                <strong>{item.name}</strong>
+                <div className="trash-meta">From {item.parent} · <time dateTime={item.deletedAt}>
+                  {new Date(item.deletedAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}
+                </time></div>
+                {!item.available && <div className="trash-hint">Restore the parent folder first.</div>}
+              </div>
+              <button className="trash-restore" disabled={busy || !item.available}
+                onClick={() => saveFolder({ action: "restore", id: item.id })}>
+                <svg aria-hidden="true" width="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M7 3 2 8l5 5M3 8h9a5 5 0 0 1 0 10H9" />
+                </svg>Restore
+              </button>
+            </li>
+          ))}
+        </ul>
       )}
     </div>
   );
@@ -284,7 +385,7 @@ export function FolderList({ folder }: { folder?: string }) {
             }}>
             <summary aria-label="Archive options">•••</summary>
             <div onMouseDown={event => event.preventDefault()}>
-              <button type="button" onClick={() => { closeOptions(); setList(!list); }}>
+              <button type="button" onClick={toggleView}>
                 {list ? "Grid" : "List"} view
               </button>
               {archive.owner && !mode && (
@@ -315,44 +416,33 @@ export function FolderList({ folder }: { folder?: string }) {
             {results.map((item, index) => {
               if (!("kind" in item)) return <span className="folder-placeholder" key={index}>{item.name}</span>;
               const label = item.kind === "entry" ? "Entry" : "Folder";
-              const content = <>{item.name}<small>{label}</small>
+              const content = <>
+                {list && item.kind === "folder" ? (
+                  <span className="folder-list-name">
+                    <svg width="19" height="17" viewBox="0 0 22 19" role="img" aria-label="Folder"
+                      fill="#ffc3da" stroke="#914565" strokeWidth="1.5" strokeLinejoin="round">
+                      <path d="M1.5 5V3Q1.5 1.5 3 1.5H8L11 4H19Q20.5 4 20.5 5.5V15.5Q20.5 17 19 17H3Q1.5 17 1.5 15.5Z" />
+                      <path d="M1.5 7H20.5" />
+                    </svg>
+                    {item.name}
+                  </span>
+                ) : item.name}
+                {(!list || item.kind !== "folder") && <small>{label}</small>}
                 {archive.owner && item.privatePath && <PrivateLock />}
               </>;
-              if (archive.owner && item.kind === "entry") {
-                const openPrivacy = () => {
-                  setMessage("");
-                  setVisibility(item.visibility ?? "private");
-                  setMode({ action: "privacy", item });
-                };
-                return <VisibilityMenu key={item.id} card onOpen={openPrivacy}>{content}</VisibilityMenu>;
+              if (item.kind === "entry") {
+                const file = <Link className="archive-file" href={`/entries/open/${item.id}`}
+                  draggable={false} prefetch={false}>{content}</Link>;
+                if (!archive.owner) return <span key={item.id}>{file}</span>;
+                return <EntryMenu key={item.id} id={item.id} card dragProps={dragSource(item)} onChange={() => setRevision(n => n + 1)}>
+                  {file}
+                </EntryMenu>;
               }
-              if (archive.owner && item.kind === "folder") return (
+              if (archive.owner) return (
                 <div className="folder-card" key={item.id}
                   {...dropTarget(item.id)}
                   data-folder-id={item.id}
-                  draggable={canDrag}
-                  onTouchStart={event => {
-                    if (!canDrag || event.touches.length !== 1 || (event.target as Element).closest(".folder-menu")) return;
-                    touch.current = startTouchDrag(event.currentTarget, event.nativeEvent.touches[0], {
-                      activate: () => setDragged(item.id),
-                      highlight: setHighlight,
-                      finish: () => { touch.current = null; clearDrag(); },
-                      drop: parentId => void saveFolder({ action: "move", id: item.id, parentId }),
-                    });
-                  }}
-                  data-dragging={dragged === item.id}
-                  onDragStart={event => {
-                    if (!canDrag || touch.current) return event.preventDefault();
-                    event.dataTransfer.effectAllowed = "move";
-                    event.dataTransfer.setData("application/x-sidenotes-folder", item.id);
-                    setDragged(item.id);
-                  }}
-                  onDragEnd={clearDrag}
-                  onContextMenu={event => {
-                    if (!canDrag) return;
-                    event.preventDefault();
-                    if (!touch.current) showFolderMenu(event.currentTarget, event.clientX, event.clientY);
-                  }}>
+                  {...dragSource(item)}>
                   <Link draggable={false} href={`/archives/${item.id}`}>{content}</Link>
                   {!mode && !busy && (
                     <div className="folder-menu" popover="auto">
@@ -368,9 +458,7 @@ export function FolderList({ folder }: { folder?: string }) {
                   )}
                 </div>
               );
-              return item.kind === "folder"
-                ? <Link key={item.id} href={`/archives/${item.id}`}>{content}</Link>
-                : <span key={item.id}>{content}</span>;
+              return <Link key={item.id} href={`/archives/${item.id}`}>{content}</Link>;
             })}
           </div>
         )}

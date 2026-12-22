@@ -80,3 +80,39 @@ do $$ begin
   exception when insufficient_privilege then null; end;
 end $$;
 rollback;
+
+begin;
+insert into auth.users values ('00000000-0000-4000-8000-000000000001');
+insert into sidenotes_private.owner_config(user_id) select id from auth.users;
+set local role authenticated;
+set local request.jwt.claim.sub = '00000000-0000-4000-8000-000000000002';
+do $$ begin
+  begin
+    perform public.clear_archive_trash('{}');
+    assert false;
+  exception when insufficient_privilege then null; end;
+end $$;
+set local request.jwt.claim.sub = '00000000-0000-4000-8000-000000000001';
+do $$
+declare
+  parent uuid := (select id from public.nodes where name='College');
+  child uuid := (select id from public.nodes where name='First Year');
+  note uuid;
+  ids uuid[];
+begin
+  perform public.save_entry_draft(null,child,'Nested','Body',current_date,'{}','private','standard',false);
+  select id into note from public.nodes where name='Nested';
+  update public.nodes set deleted_at=now(),deleted_batch_id=gen_random_uuid() where id in (parent,child);
+  begin
+    perform public.clear_archive_trash(array[parent]);
+    assert false;
+  exception when sqlstate 'PT409' then null; end;
+  assert exists(select from public.entries where node_id=note);
+  select array_agg(id) into ids from public.nodes where id in (parent,note) or parent_id=parent;
+  assert public.clear_archive_trash(ids)=cardinality(ids);
+  assert not exists(select from public.entries where node_id=note);
+  assert not exists(select from public.nodes where id=any(ids));
+  assert exists(select from public.nodes where name='Personal');
+  assert public.clear_archive_trash('{}')=0;
+end $$;
+rollback;

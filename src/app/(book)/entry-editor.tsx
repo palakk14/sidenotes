@@ -7,12 +7,17 @@ import { FolderDialog } from "./controls";
 import { saveDraft } from "./draft-action";
 import { Button } from "./ui";
 
-type Folder = { id: string; path: string; privatePath: boolean };
-type Draft = Entry & { tags: string[]; draftDate: string; editor: string };
+type Folder = { id: string; name: string; parentId: string | null; path: string; privatePath: boolean };
+export type Draft = Entry & { version: string; tags: string[]; draftDate: string; editor: string };
 
 export function EntryEditor({ entry }: { entry: Draft }) {
   const [open, setOpen] = useState(false);
   const [saved, setSaved] = useState(false);
+  useEffect(() => {
+    if (!saved) return;
+    const timer = setTimeout(() => setSaved(false), 2500);
+    return () => clearTimeout(timer);
+  }, [saved]);
   return <>
     <Button aria-haspopup="dialog" onClick={() => { setSaved(false); setOpen(true); }}>Edit entry</Button>
     {saved && <small role="status"> Draft saved</small>}
@@ -25,12 +30,12 @@ export function EditorDialog({ entry, blog = false, dismiss, onSave }: {
 }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
+  const [tags, setTags] = useState<string[]>(entry?.tags ?? []);
   const [folders, setFolders] = useState<Folder[]>([]);
   const [error, setError] = useState("");
   const title = entry ? "Edit entry" : blog ? "New blog post" : "New entry";
 
   useEffect(() => {
-    if (entry) return;
     const controller = new AbortController();
     fetch("/api/folders", { cache: "no-store", signal: controller.signal })
       .then(response => {
@@ -39,10 +44,13 @@ export function EditorDialog({ entry, blog = false, dismiss, onSave }: {
       })
       .then(data => setFolders(data.folders))
       .catch(() => {
-        if (!controller.signal.aborted) setError("Couldn’t load folders. Close and reopen to retry.");
+        if (!entry && !controller.signal.aborted) setError("Couldn’t load folders. Close and reopen to retry.");
       });
     return () => controller.abort();
   }, [entry]);
+
+  const suggestions = [...new Set(folders.filter(folder => folder.parentId).map(folder => folder.name))]
+    .filter(name => !tags.includes(name)).sort((a, b) => a.localeCompare(b));
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -80,7 +88,26 @@ export function EditorDialog({ entry, blog = false, dismiss, onSave }: {
         </>}
         <label>Content<textarea name="text" rows={5} defaultValue={entry?.body} placeholder="Start writing…" /></label>
         <label>Entry date<input type="date" required name="date" defaultValue={entry?.draftDate ?? new Date().toLocaleDateString("sv-SE")} /></label>
-        <label>Tags<input name="tags" placeholder="books, life, memories" defaultValue={entry?.tags.join(", ")} /></label>
+        <label>Tags
+          <select value="" onChange={event => {
+            const name = event.target.value;
+            if (name) setTags(previous => [...previous, name]);
+          }}>
+            <option value="" disabled>{suggestions.length ? "Choose a folder name" : "No more folder names"}</option>
+            {suggestions.map(name => <option key={name} value={name}>{name}</option>)}
+          </select>
+        </label>
+        <div className="tag-picker">
+          {tags.map(tag => (
+            <span key={tag}>
+              <input type="hidden" name="selectedTag" value={tag} />
+              <button type="button" aria-label={`Remove tag ${tag}`} onClick={() => setTags(tags.filter(t => t !== tag))}>
+                {tag} ×
+              </button>
+            </span>
+          ))}
+          <input name="tags" aria-label="Custom tags" placeholder="Or type custom tags, separated by commas" />
+        </div>
         <label>Visibility<select name="visibility" defaultValue={entry?.visibility ?? "private"}>
           <option value="private">Private</option>
           <option value="public">Public</option>

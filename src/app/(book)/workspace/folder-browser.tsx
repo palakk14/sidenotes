@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Button, PaperState, PrivateLock } from "../ui";
 
@@ -60,7 +61,7 @@ export function FolderBrowser({ id, open }: { id: string; open: (id: string) => 
                   <span>{child.name}</span>
                   <small>↗</small>
                 </button>
-              ) : <span>{child.name} · Entry</span>}
+              ) : <Link href={`/entries/open/${child.id}`} prefetch={false}>{child.name} · Entry ↗</Link>}
             </li>
           ))}
         </ul>

@@ -9,8 +9,8 @@ export type Entry = {
 };
 
 export const readEntries = cache(async () => {
-  const db = await createClient();
-  const owner = Boolean(await getOwner());
+  const db = await createClient(true);
+  const owner = Boolean(await getOwner(db));
   const entries: Entry[] = [];
   for (let start = 0; ; start += 500) {
     const { data, error } = await db.rpc("read_side_notes", {}, { get: true })
