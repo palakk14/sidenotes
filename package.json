@@ -7,14 +7,19 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint .",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "check:supabase": "node --env-file=.env.local scripts/check-supabase.mjs",
+    "test:archive": "node scripts/test-archive.mjs"
   },
   "dependencies": {
+    "@supabase/ssr": "^0.12.7",
+    "@supabase/supabase-js": "^2.121.0",
     "next": "^16.5.3",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.6.4",
     "@tailwindcss/postcss": "^4.3.5",
     "@types/node": "^24.19.5",
     "@types/react": "^19.3.4",

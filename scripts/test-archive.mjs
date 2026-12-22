@@ -1,0 +1,18 @@
+import { PGlite } from "@electric-sql/pglite";
+import { readFile, readdir } from "node:fs/promises";
+
+const db = new PGlite();
+const migrations = new URL("../supabase/migrations/", import.meta.url);
+try {
+  // The hosted platform provides these roles. No network or credentials needed.
+  await db.exec("create role anon; create role authenticated; set plpgsql.check_asserts = on;");
+  for (const file of (await readdir(migrations)).sort()) {
+    if (file.endsWith(".sql")) {
+      await db.exec(await readFile(new URL(file, migrations), "utf8"));
+    }
+  }
+  await db.exec(await readFile(new URL("../supabase/tests/archive.sql", import.meta.url), "utf8"));
+  console.log("Archive migrations, seed data and integrity checks passed.");
+} finally {
+  await db.close();
+}

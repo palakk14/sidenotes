@@ -15,9 +15,9 @@ export function Heart({ variant }: { variant: keyof typeof hearts }) {
 
 const captions = { lamp: "my cozy corner", desk: "late night code", diary: "dear diary…" };
 
-export function Polaroid({ name, description }: { name: Exclude<keyof typeof hearts, "home">; description: string }) {
+export function Polaroid({ name, description, linked = false }: { linked?: boolean; name: Exclude<keyof typeof hearts, "home">; description: string }) {
   return (
-    <figure className={`polaroid ${name}`} aria-label={description} tabIndex={0}>
+    <figure className={`polaroid ${name}`} aria-label={description} tabIndex={linked ? undefined : 0}>
       <div className="photo" />
       <figcaption>{captions[name]}</figcaption>
       <Heart variant={name} />

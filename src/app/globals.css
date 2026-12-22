@@ -15,16 +15,16 @@ main {
   background-position:center top;
 }
 #home { height:var(--cover-height); position:relative; overflow:hidden; }
-nav, .scene, .scroll { position:absolute; left:50%; transform:translateX(-50%); }
-nav {
+#home nav, .scene, .scroll { position:absolute; left:50%; transform:translateX(-50%); }
+#home nav {
   top:3%; width:min(82.4%,1400px); background:var(--paper); display:flex; z-index:5;
   align-items:center; justify-content:space-around; padding:.45em; border:2px solid;
   box-shadow:2px 3px #28121c66; font-size:clamp(12px,1.5vw,25px);
   font-weight:700; text-transform:uppercase;
 }
-nav a { padding:.12em 1.5em; }
-nav a:first-child, nav a:hover, nav a:focus-visible { background:var(--pink); }
-nav .heart { width:2em; margin-block:-.15em; transform:rotate(3deg); }
+#home nav a { padding:.12em 1.5em; }
+#home nav a:first-child, #home nav a:hover, #home nav a:focus-visible { background:var(--pink); }
+#home nav .heart { width:2em; margin-block:-.15em; transform:rotate(3deg); }
 .scene { width:min(100%, 177svh, 1700px); aspect-ratio:835/472; top:50%; transform:translate(-50%,-50%); container-type:inline-size; }
 .scene > * { position:absolute; }
 .credit,.subtitle,.scroll {
@@ -36,19 +36,19 @@ nav .heart { width:2em; margin-block:-.15em; transform:rotate(3deg); }
 .scroll::before { content:""; position:absolute; inset:-.35em -.75em; z-index:-1; background:radial-gradient(ellipse,#ffc1d9 30%,transparent 72%); }
 .credit span { display:inline-flex; align-items:center; gap:1em; font-size:.91em; }
 .credit span::before,.credit span::after { content:""; width:7cqw; height:2px; background:currentColor; }
-h1,.subtitle { isolation:isolate; filter:drop-shadow(1px 3px 0 #91204966); }
+.scene h1,.subtitle { isolation:isolate; filter:drop-shadow(1px 3px 0 #91204966); }
 .subtitle::before {
   content:""; position:absolute; inset:0; z-index:-1; background:var(--paper);
   clip-path:polygon(0 4%,4% 6%,10% 1%,13% 3%,17% 0,26% 3%,34% 8%,40% 5%,44% 1%,49% 0,57% 6%,62% 3%,66% 5%,74% 2%,80% 0,89% 5%,94% 3%,100% 6%,99% 23%,100% 31%,99% 54%,100% 63%,99% 93%,94% 97%,87% 95%,81% 99%,74% 97%,68% 96%,61% 99%,55% 94%,48% 93%,42% 96%,34% 100%,28% 97%,20% 98%,16% 95%,10% 98%,4% 97%,0 100%,1% 81%,0 67%,1% 62%,0 50%,1% 34%);
 }
-h1 {
+.scene h1 {
   left:29%; top:33%; width:41%; transform:rotate(-4deg) skewX(-5deg);
   color:var(--paper); font:italic bold 9.2cqw/1.48 "Times New Roman",serif;
   letter-spacing:-.075em; white-space:nowrap; text-align:center;
   text-shadow:1px 3px #922045;
 }
-h1 span { display:block; transform:scale(1.09,1.24); }
-h1::before {
+.scene h1 span { display:block; transform:scale(1.09,1.24); }
+.scene h1::before {
   content:""; position:absolute; inset:-3% -1%; z-index:-1;
   background:url("/torn-paper.svg?v=2") center/100% 100% no-repeat;
 }
@@ -108,21 +108,21 @@ h1::before {
 .scroll { bottom:3%; font-size:clamp(11px,1.25vw,20px); line-height:1.3; font-style:italic; }
 .scroll::after { content:""; display:block; margin:.4em auto 0; border-inline:.85em solid transparent; border-top:1em solid; width:0; }
 @media(max-width:900px) {
-  nav { width:94%; }
-  nav a { padding:.25em .55em; }
+  #home nav { width:94%; }
+  #home nav a { padding:.25em .55em; }
 }
 @media(max-aspect-ratio: 11/10), (max-width:660px) {
-  nav { display:grid; grid-template-columns:repeat(3,1fr); text-align:center; font-size:clamp(10px,2.65vw,14px); }
-  nav .heart { display:none; }
-  nav a { padding:.45em 0; }
+  #home nav { display:grid; grid-template-columns:repeat(3,1fr); text-align:center; font-size:clamp(10px,2.65vw,14px); }
+  #home nav .heart { display:none; }
+  #home nav a { padding:.45em 0; }
   .scene { width:min(100%,max(255px,48svh)); height:76%; top:54%; aspect-ratio:auto; }
   .doodles { display:none; }
   .lamp,.notebook { top:0; left:12%; width:29%; }
   .scrap { top:2%; left:9%; width:27%; }
   .desk { top:1%; left:60%; width:29%; }
   .credit { top:27%; font-size:2.5cqw; }
-  h1 { top:37%; width:84%; left:8%; font-size:18.5cqw; }
-  h1 span { transform:scale(1.06,1.16); }
+  .scene h1 { top:37%; width:84%; left:8%; font-size:18.5cqw; }
+  .scene h1 span { transform:scale(1.06,1.16); }
   .subtitle { top:calc(37% + 23cqw); left:18%; width:64%; font-size:2.5cqw; padding:6% 0 4%; }
   .diary { width:29%; top:71%; left:62%; }
   .record { width:24%; left:12%; top:74%; }

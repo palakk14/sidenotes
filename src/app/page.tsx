@@ -23,7 +23,7 @@ export default function Home() {
           <Polaroid name="diary" description="An open journal with a pink pen" />
           <div className="credit">Palak’s Productions<br /><span>Presents</span></div>
           <div className="subtitle">A personal website</div>
-          <h1><span>Side Notes</span></h1>
+          <h1><span>Sides Notes</span></h1>
           <svg className="twinkle star" viewBox="227 102 39 39" aria-hidden="true">
             <path d="M229 122l35-12-28 29 10-35 14 30z" fill="none" />
           </svg>

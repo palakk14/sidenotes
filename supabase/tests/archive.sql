@@ -1,0 +1,87 @@
+-- Run on a fresh test database after applying both migrations. No fixtures persist.
+begin;
+do $$
+declare
+  root_id uuid;
+  college uuid;
+  child uuid;
+  note uuid;
+  second_note uuid;
+  first_publish timestamptz;
+begin
+  select id into strict root_id from public.nodes where parent_id is null;
+  select id into strict college from public.nodes where parent_id = root_id and name = 'College';
+  select id into strict child from public.nodes where parent_id = college and name = 'First Year';
+  assert (select count(*) from public.nodes) = 13;
+  assert (select count(*) from public.nodes where parent_id = root_id) = 7;
+  assert not exists (select from public.entries);
+  assert (select count(*) from pg_class where oid in ('public.nodes'::regclass,'public.entries'::regclass) and relrowsecurity) = 2;
+  assert not has_table_privilege('anon','public.entries','SELECT');
+  assert not has_table_privilege('authenticated','public.nodes','INSERT');
+
+  begin
+    delete from public.nodes where id = root_id;
+    assert false, 'deleted root';
+  exception when raise_exception then assert sqlerrm = 'The archive root is protected'; end;
+  begin
+    update public.nodes set parent_id = child where id = college;
+    assert false, 'accepted cycle';
+  exception when check_violation then null; end;
+  begin
+    insert into public.nodes(name,kind,visibility) values ('My Archives','folder','public');
+    assert false, 'accepted second root';
+  exception when unique_violation then null; end;
+
+  insert into public.nodes(parent_id,name,kind) values (child,'Test note','entry') returning id into note;
+  assert (select visibility = 'private' from public.nodes where id = note);
+  begin
+    insert into public.nodes(parent_id,name,kind) values (note,'Invalid','folder');
+    assert false, 'accepted non-folder parent';
+  exception when foreign_key_violation then null; end;
+  begin
+    insert into public.entries(node_id,slug) values (child,'invalid');
+    assert false, 'attached content to folder';
+  exception when foreign_key_violation then null; end;
+
+  insert into public.entries(node_id,slug) values (note,'test-note');
+  insert into public.nodes(parent_id,name,kind) values (college,'Other','entry') returning id into second_note;
+  begin
+    insert into public.entries(node_id,slug) values (second_note,'test-note');
+    assert false, 'accepted duplicate slug';
+  exception when unique_violation then null; end;
+  insert into public.entries(node_id,slug,editor_type) values (second_note,'other','scrapbook');
+  begin
+    update public.entries set status='published' where node_id=note;
+    assert false, 'published without snapshot';
+  exception when check_violation then null; end;
+
+  update public.entries set status='published', published_content=draft_content,
+    published_metadata=draft_metadata, published_at=now() where node_id=note returning published_at into first_publish;
+  update public.entries set draft_content='{"text":"draft only"}' where node_id=note;
+  assert (select updated_at > created_at and published_at = first_publish and published_content = '{}'
+          from public.entries where node_id=note);
+  update public.nodes set parent_id=college, name='Renamed' where id=note;
+  assert (select parent_id=college and updated_at > created_at from public.nodes where id=note);
+  update public.nodes set deleted_at=now(), deleted_batch_id=gen_random_uuid(), original_parent_id=parent_id where id=note;
+  update public.nodes set deleted_at=null, deleted_batch_id=null, original_parent_id=null where id=note;
+end;
+$$;
+rollback;
+
+begin;
+insert into public.nodes (parent_id, name, kind, visibility)
+select id, 'Hidden', 'folder', 'private' from public.nodes where parent_id is null;
+insert into public.nodes (parent_id, name, kind, visibility)
+select id, 'Public child', 'folder', 'public' from public.nodes where name = 'Hidden';
+insert into public.nodes (parent_id, name, kind, visibility)
+select id, 'Unpublished', 'entry', 'public' from public.nodes where parent_id is null;
+update public.nodes set deleted_at = now(), deleted_batch_id = gen_random_uuid() where name = 'Travel';
+set local role anon;
+do $$
+begin
+  assert (select array_agg(name order by name) from public.sample_folders()) =
+    array['Blogs','College','Memories','Personal','Professional','Projects'];
+  assert not has_table_privilege('anon','public.nodes','SELECT');
+end;
+$$;
+rollback;
