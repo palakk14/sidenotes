@@ -1,0 +1,51 @@
+html:has(.identity[open]) { overflow:hidden; }
+.identity {
+  --wine:#781337;
+  width:min(92vw,620px); max-height:90dvh; margin:auto; padding:0;
+  color:var(--wine); border:2px solid; border-radius:18px;
+  background:#ffebe6 url("/paper-grain.svg"); box-shadow:0 5px 0 #79133855,0 12px 36px #66103640;
+  overscroll-behavior:contain;
+}
+.identity::backdrop { background:#ef92b838; backdrop-filter:blur(5px); }
+.identity-bar {
+  display:flex; align-items:center; gap:.5rem; padding:.55rem 1.3rem;
+  font:italic bold 1.18rem Georgia,serif; color:white; background:#db5483;
+  border-bottom:2px solid var(--wine); box-shadow:inset 0 2px #ffffff80;
+}
+.identity-body { text-align:center; padding:clamp(28px,5vw,42px) 7%; }
+.identity h2 {
+  position:relative; width:fit-content; margin:0 auto; letter-spacing:-.05em;
+  font:italic bold clamp(1.9rem,7vw,3.15rem)/1.15 Georgia,serif;
+}
+.identity h2::before,.identity h2::after {
+  content:"✧"; font:normal .48em Georgia,serif; position:absolute; top:35%; left:-2em;
+  text-shadow:.7em -.64em 0 #bd426a;
+}
+.identity h2::after { left:auto; right:-2em; transform:scaleX(-1); }
+.identity-body p {
+  position:relative; max-width:40ch; margin:2rem auto;
+  font:600 clamp(.82rem,2vw,1rem)/1.45 "Courier New",monospace;
+}
+.identity-body p::before {
+  content:""; position:absolute; width:58%; height:14px; top:-1.5rem; left:21%;
+  border-top:4px solid #ff79a9; border-radius:50%; transform:rotate(-2deg);
+}
+.identity-choices { display:flex; justify-content:center; gap:1.2rem; }
+.identity button {
+  flex:1; background:#ffe8dc; padding:.72rem .5rem; cursor:pointer;
+  font:italic bold clamp(1.1rem,3vw,1.4rem) Georgia,serif; border:1.5px solid var(--wine);
+  border-radius:12px; box-shadow:0 4px var(--wine);
+}
+.identity button::after { content:" →"; margin-left:.45em; }
+.identity button:first-child { background:#ff78aa; color:#560927; }
+.identity button:hover { filter:brightness(1.05); }
+.identity button:active { translate:0 3px; box-shadow:0 1px var(--wine); }
+.identity button:focus-visible { outline:2px dashed var(--wine); outline-offset:5px; }
+@media(max-width:500px) {
+  .identity-choices { flex-direction:column; }
+  .identity h2 { font-size:7.6vw; }
+}
+@media(prefers-reduced-motion:no-preference) {
+  .identity[open] { animation:identity-in .28s ease-out; }
+  @keyframes identity-in { from { opacity:0; transform:translateY(12px) scale(.97); } }
+}

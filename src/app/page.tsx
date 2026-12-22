@@ -1,3 +1,4 @@
+import { IdentityPrompt } from "./identity-prompt";
 import RecordPlayer from "./record";
 
 import { Heart, Polaroid } from "./polaroid";
@@ -49,6 +50,7 @@ export default function Home() {
         <a className="scroll" href="#about">Scroll<br />down</a>
       </section>
       <Chapters />
+      <IdentityPrompt />
     </main>
   );
 }
