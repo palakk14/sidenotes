@@ -32,6 +32,21 @@ async function saveFolder(request: Request, editing: boolean) {
   }
   if (!(await getOwner())) return fail("Sign in again to manage folders.", 401);
   const body = await request.json().catch(() => null);
+  if (editing && body?.action === "selection") {
+    const { ids, source, operation, parentId } = body;
+    if (!Array.isArray(ids) || !ids.length || !ids.every(id => typeof id === "string" && uuid.test(id)) ||
+        !["copy", "move", "trash"].includes(operation) || typeof source !== "string" || !uuid.test(source) ||
+        (operation !== "trash" && (typeof parentId !== "string" || !uuid.test(parentId)))) {
+      return fail("Invalid selection.", 400);
+    }
+    const db = await createClient();
+    const { data, error } = await db.rpc("apply_archive_selection", {
+      item_ids: ids, source_parent: source, operation, destination_id: operation === "trash" ? null : parentId,
+    });
+    if (error?.code === "PGRST202") return fail("Run the archive selection SQL update first.", 503);
+    if (error) return fail("Check the selected items and destination for changes or matching folder names.", 409);
+    return Response.json({ count: data }, { headers });
+  }
   const trash = editing && body?.action === "trash";
   const restore = editing && body?.action === "restore";
   const privacy = editing && body?.action === "privacy";

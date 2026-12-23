@@ -1,6 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import { storeClipboard } from "./archives/clipboard";
 import { showFolderMenu } from "./archives/touch-drag";
 import { useRef, useState, type HTMLAttributes, type ReactNode } from "react";
 import type { Entry } from "@/lib/supabase/entries";
@@ -10,7 +11,7 @@ import { Button, PrivateLock } from "./ui";
 import { entryOptions, setPinned } from "./draft-action";
 import { EditorDialog } from "./entry-editor";
 
-const labels = { edit: "Edit", move: "Move", copy: "Copy", privacy: "Visibility", trash: "Delete" };
+const labels = { edit: "Edit", cut: "Cut", move: "Move", copy: "Copy", privacy: "Visibility", trash: "Delete" };
 type Action = keyof typeof labels;
 
 function VisibilityMenu({ children, onOpen, card = false, dragProps, pinButton }: {
@@ -53,7 +54,7 @@ function VisibilityMenu({ children, onOpen, card = false, dragProps, pinButton }
     <span popover="auto" className="folder-menu">
       {pinButton}
       {(Object.keys(labels) as Action[]).map(action => (
-        <button key={action} type="button" aria-haspopup="dialog" onClick={event => {
+        <button key={action} type="button" aria-haspopup={action === "cut" ? undefined : "dialog"} onClick={event => {
           event.currentTarget.parentElement?.hidePopover();
           onOpen(action);
         }}>{labels[action]}</button>
@@ -100,6 +101,12 @@ export function EntryMenu({ id, children, detail, card, dragProps, onChange, pin
   const dismiss = () => setAction(undefined);
 
   async function open(next: Action) {
+    if (next === "cut") {
+      storeClipboard({ ids: [id], operation: "move" });
+      if (onChange) onChange("");
+      else setNotice("Cut. Open a folder in Archives to paste.");
+      return;
+    }
     setNotice("");
     setAction(next);
     setError("");

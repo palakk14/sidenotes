@@ -1,6 +1,7 @@
 "use client";
 
 import { TrashIcon, TrashItemIcon } from "./trash-icons";
+import { readClipboard, storeClipboard, type Clipboard } from "./clipboard";
 import { clearTrash } from "./clear-trash";
 import { showFolderMenu, startTouchDrag } from "./touch-drag";
 import { EntryMenu } from "../entry-privacy";
@@ -47,6 +48,9 @@ export function FolderList({ folder, trashFrom }: { folder?: string; trashFrom?:
   const [archive, setArchive] = useState<Archive>();
   const [revision, setRevision] = useState(0);
   const [failed, setFailed] = useState(false);
+  const [clipboard, setClipboard] = useState(readClipboard);
+  const [selection, setSelection] = useState<string[] | null>(null);
+  const [deleting, setDeleting] = useState(false);
   const [query, setQuery] = useState("");
   const options = useRef<HTMLDetailsElement>(null);
   function closeOptions() {
@@ -138,7 +142,53 @@ export function FolderList({ folder, trashFrom }: { folder?: string; trashFrom?:
   }
   const destinations = [...paths].sort((a, b) => a[1].localeCompare(b[1]));
 
-  const canDrag = archive.owner && !mode && !busy;
+  const canDrag = archive.owner && !mode && !busy && !selection;
+  const visibleIds = results.flatMap(item => "id" in item ? [item.id] : []);
+  const allChecked = !!visibleIds.length && visibleIds.every(id => selection?.includes(id));
+  const blocked = clipboard && (clipboard.ids.some(id => id === current?.id || parents.some(p => p.id === id))
+    || (clipboard.operation === "move" && clipboard.ids.some(id => byId.get(id)?.parent_id === current?.id)));
+
+  function stage(value: Clipboard | null) {
+    storeClipboard(value);
+    setClipboard(value);
+    setSelection(null);
+    setMessage("");
+  }
+
+  async function applyItems(ids: string[], operation: "move" | "copy" | "trash") {
+    if (!ids.length || !current || busy) return;
+    const first = byId.get(ids[0]);
+    const source = operation === "trash" ? current.id : clipboard?.parent ?? first?.parent_id;
+    if (!source || !first || ids.some(id => byId.get(id)?.parent_id !== source)) {
+      setMessage("The selection changed. Select the items again.");
+      return;
+    }
+    setBusy(true);
+    setMessage("");
+    try {
+      const response = await fetch("/api/folders", {
+        method: "PATCH", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(ids.length === 1
+          ? { action: operation, id: first.id, kind: first.kind, parentId: current.id }
+          : { action: "selection", ids, source, operation, parentId: current.id }),
+      });
+      const result = await response.json();
+      if (!response.ok) return setMessage(result.error);
+      stage(null);
+      setDeleting(false);
+      setQuery("");
+      const count = ids.length === 1 ? "1 item" : ids.length + " items";
+      setMessage(operation === "trash" ? `Moved ${count} to Trash.` :
+        operation === "copy" ? `Copied ${count} privately.` : `Moved ${count} here.`);
+      setRevision(n => n + 1);
+      router.refresh();
+    } catch {
+      setMessage("Couldn’t confirm the change. Refresh before retrying.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   function clearDrag() {
     setDragged(undefined);
     setHighlight(undefined);
@@ -426,12 +476,20 @@ export function FolderList({ folder, trashFrom }: { folder?: string; trashFrom?:
               <button type="button" onClick={toggleView}>
                 {list ? "Grid" : "List"} view
               </button>
-              {archive.owner && !mode && (
+              {archive.owner && !mode && !selection && !!items.length && (
+                <button type="button" disabled={busy} onClick={() => { closeOptions(); setMessage(""); setSelection([]); }}>Select items</button>
+              )}
+              {archive.owner && clipboard && !selection && (
+                <button type="button" disabled={busy || !!blocked} onClick={() => {
+                  closeOptions(); applyItems(clipboard.ids, clipboard.operation);
+                }}>Paste</button>
+              )}
+              {archive.owner && !mode && !selection && (
                 <button type="button" onClick={() => { closeOptions(); setMessage(""); setMode("create"); }}>
                   New folder
                 </button>
               )}
-              {archive.owner && !mode && (
+              {archive.owner && !mode && !selection && (
                 <button type="button" disabled={busy} onClick={() => { closeOptions(); setMessage(""); setInTrash(true); }}>
                   Trash
                 </button>
@@ -440,13 +498,44 @@ export function FolderList({ folder, trashFrom }: { folder?: string; trashFrom?:
           </details>
         </div>
       </div>
+      {archive.owner && selection && (
+        <div className="selection-bar">
+          <strong>{selection.length} selected</strong>
+          <button disabled={!visibleIds.length} onClick={() => setSelection(allChecked
+            ? selection.filter(id => !visibleIds.includes(id)) : [...new Set([...selection, ...visibleIds])])}>
+            {allChecked ? "Deselect all" : "Select all"}
+          </button>
+          <button disabled={!selection.length} onClick={() => stage({ ids: selection, operation: "move", parent: current?.id })}>Cut</button>
+          <button disabled={!selection.length} onClick={() => stage({ ids: selection, operation: "copy", parent: current?.id })}>Copy</button>
+          <button disabled={!selection.length} onClick={() => { setMessage(""); setDeleting(true); }}>Delete</button>
+          <button onClick={() => setSelection(null)}>Cancel</button>
+        </div>
+      )}
+      {archive.owner && clipboard && !selection && (
+        <div className="selection-bar">
+          <strong>{clipboard.ids.length} {clipboard.ids.length === 1 ? "item" : "items"} to {clipboard.operation}</strong>
+          <button disabled={busy || !!blocked} onClick={() => applyItems(clipboard.ids, clipboard.operation)}>Paste here</button>
+          <button disabled={busy} onClick={() => stage(null)}>Cancel</button>
+          {blocked && <span>Choose a different folder.</span>}
+        </div>
+      )}
+      {archive.owner && deleting && selection && (
+        <FolderDialog title="Move to Trash?" busy={busy} dismiss={() => { setDeleting(false); setMessage(""); }}>
+          <p>Move {selection.length} selected {selection.length === 1 ? "item" : "items"} and their contents to Trash?</p>
+          <div className="entry-actions">
+            <button className="folder-cancel" disabled={busy} onClick={() => { setDeleting(false); setMessage(""); }}>Cancel</button>
+            <Button disabled={busy} onClick={() => applyItems(selection, "trash")}>Move to Trash</Button>
+          </div>
+          {message && <p role="alert">{message}</p>}
+        </FolderDialog>
+      )}
       {mode && archive.owner && (
         <FolderDialog title={mode === "create" ? "New folder" : mode.item.kind === "entry" ? "Entry visibility" : actions[mode.action][1]}
           busy={busy} dismiss={dismiss}>
           {form}
         </FolderDialog>
       )}
-      {message && !mode && <p role="status">{message}</p>}
+      {message && !mode && !deleting && <p role="status">{message}</p>}
       {archive.topLevel && <p>Only top-level folders are available right now.</p>}
       {!items.length ? <PaperState message="This folder is empty." /> :
         !results.length ? <NoMatches clear={() => setQuery("")} /> : (
@@ -468,11 +557,19 @@ export function FolderList({ folder, trashFrom }: { folder?: string; trashFrom?:
                 {(!list || item.kind !== "folder") && <small>{label}</small>}
                 {archive.owner && item.privatePath && <PrivateLock />}
               </>;
+              if (archive.owner && selection) return (
+                <label key={item.id} className={item.kind === "folder" ? "folder-card select-card" : "select-card select-file"}>
+                  <input type="checkbox" checked={selection.includes(item.id)} aria-label={`Select ${item.name}`}
+                    onChange={event => setSelection(event.target.checked
+                      ? [...selection, item.id] : selection.filter(id => id !== item.id))} />
+                  <span>{content}</span>
+                </label>
+              );
               if (item.kind === "entry") {
                 const file = <Link className="archive-file" href={`/entries/open/${item.id}`}
                   draggable={false} prefetch={false}>{content}</Link>;
                 if (!archive.owner) return <span key={item.id}>{file}</span>;
-                return <EntryMenu key={item.id} id={item.id} card dragProps={dragSource(item)} onChange={notice => { setMessage(notice); setRevision(n => n + 1); }}>
+                return <EntryMenu key={item.id} id={item.id} card dragProps={dragSource(item)} onChange={notice => { setClipboard(readClipboard()); setMessage(notice); setRevision(n => n + 1); }}>
                   {file}
                 </EntryMenu>;
               }
@@ -484,6 +581,10 @@ export function FolderList({ folder, trashFrom }: { folder?: string; trashFrom?:
                   <Link draggable={false} href={`/archives/${item.id}`}>{content}</Link>
                   {!mode && !busy && (
                     <div className="folder-menu" popover="auto">
+                      <button type="button" onClick={event => {
+                        event.currentTarget.parentElement?.hidePopover();
+                        stage({ ids: [item.id], operation: "move", parent: current?.id });
+                      }}>Cut</button>
                       {(Object.keys(actions) as Action[]).map(action => (
                         <button key={action} type="button" onClick={event => {
                           event.currentTarget.parentElement?.hidePopover();

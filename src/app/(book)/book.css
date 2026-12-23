@@ -369,3 +369,14 @@ main.book {
   .trash-meta,.trash-hint { font-size:.78rem; }
 }
 .trash-meta time { white-space:nowrap; }
+.selection-bar { display:flex; flex-wrap:wrap; gap:.4rem .65rem; align-items:center; margin-top:1rem; padding:.5rem .8rem; border:1px dashed #bd7790; background:#fff0f4; border-radius:12px; font:.85rem Arial,sans-serif; color:#781337; }
+.selection-bar strong { margin-right:auto; }
+.selection-bar button { font-weight:bold; cursor:pointer; min-height:34px; }
+.selection-bar button:hover:enabled { text-decoration:underline; }
+.selection-bar button:disabled,.archive-options button:disabled { opacity:.5; cursor:default; }
+.archive-view .select-card { display:flex; align-items:center; justify-content:flex-start; gap:.6rem; position:relative; cursor:pointer; min-width:0; }
+.archive-view .archive-folders > .select-card { padding:1rem .75rem; min-height:6.5rem; }
+.select-file { background:#ffecdc; font:italic bold 1.1rem Georgia,serif; }
+.select-card input { accent-color:#91143f; flex:none; width:17px; height:17px; }
+.select-card:has(:checked) { outline:2px dashed #91143f; outline-offset:3px; }
+.select-card small { display:block; }

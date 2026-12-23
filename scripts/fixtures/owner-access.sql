@@ -192,3 +192,35 @@ begin
   assert not exists(select from public.public_archive_index() where id in (copied,duplicate));
 end $$;
 rollback;
+
+begin;
+insert into auth.users values ('00000000-0000-4000-8000-000000000001');
+insert into sidenotes_private.owner_config(user_id) select id from auth.users;
+set local role authenticated;
+set local request.jwt.claim.sub = '00000000-0000-4000-8000-000000000001';
+do $$
+declare
+  src uuid := (select id from public.nodes where name='College');
+  dest uuid := (select id from public.nodes where name='Travel');
+  child uuid := (select id from public.nodes where name='First Year');
+  ids uuid[];
+begin
+  update public.nodes set visibility='private' where id=src;
+  perform public.save_entry_draft(null,src,'Note','Hello',current_date,'{}','public','standard',false);
+  ids := array[child,(select id from public.nodes where name='Note')];
+  begin
+    perform public.apply_archive_selection(ids,src,'move',child);
+    assert false;
+  exception when sqlstate 'PT409' then null; end;
+  assert (select count(*) from public.nodes where id=any(ids) and parent_id=src)=2;
+  assert public.apply_archive_selection(ids,src,'copy',src)=2;
+  assert public.apply_archive_selection(ids,src,'move',dest)=2;
+  assert (select count(*) from public.nodes where id=any(ids) and parent_id=dest and visibility='private')=2;
+  begin
+    perform public.apply_archive_selection(ids,src,'trash');
+    assert false;
+  exception when sqlstate 'PT409' then null; end;
+  assert public.apply_archive_selection(ids,dest,'trash')=2;
+  assert (select count(*) from public.nodes where id=any(ids) and original_parent_id=dest and deleted_at is not null)=2;
+end $$;
+rollback;
