@@ -8,3 +8,5 @@ export type GalleryItem = Pick<Media, "id" | "mime_type"> & {
   original_name?: string;
   visibility?: "public" | "private";
 };
+
+export type MediaBlock = GalleryItem & { slot?: number };

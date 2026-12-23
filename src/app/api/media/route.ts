@@ -35,7 +35,19 @@ export async function GET(request: Request) {
   const key = id + (thumbnail ? "/thumb.webp" : owner ? "/original" : "/shared");
   const file = await db.storage.from(bucket).download(key);
   if (file.error) return fail("Media unavailable.", 404);
-  return new Response(file.data, { headers: { ...headers, "Content-Type": thumbnail || (!owner && data.mime_type.startsWith("image/")) ? "image/webp" : data.mime_type } });
+  const type = thumbnail || (!owner && data.mime_type.startsWith("image/")) ? "image/webp" : data.mime_type;
+  const size = file.data.size;
+  const responseHeaders = { ...headers, "Content-Type": type, "Accept-Ranges": "bytes" };
+  const range = request.headers.get("range")?.match(/^bytes=(\d*)-(\d*)$/);
+  if (range && (range[1] || range[2])) {
+    const start = range[1] ? Number(range[1]) : Math.max(0, size - Number(range[2]));
+    const end = range[1] && range[2] ? Math.min(Number(range[2]), size - 1) : size - 1;
+    if (start > end) return new Response(null, { status: 416, headers: { ...headers, "Content-Range": `bytes */${size}` } });
+    return new Response(file.data.slice(start, end + 1), { status: 206, headers: {
+      ...responseHeaders, "Content-Range": `bytes ${start}-${end}/${size}`, "Content-Length": String(end - start + 1),
+    } });
+  }
+  return new Response(file.data, { headers: { ...responseHeaders, "Content-Length": String(size) } });
 }
 
 async function inspect(bytes: Buffer, type: string) {

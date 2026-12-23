@@ -1,6 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
 import { RichContent } from "../../rich-content";
-import { Attachments } from "../../media-picker";
+
 import { EntryPreview } from "../../entry-preview";
 import { EntryEditor, type Draft } from "../../entry-editor";
 import Link from "next/link";
@@ -31,7 +31,12 @@ export default async function Entry({ params }: PageProps<"/entries/[slug]">) {
       tags: Array.isArray(tags) ? tags.filter(tag => typeof tag === "string") : [], editor: data.editor_type };
   }
   const client = await createClient(true);
-  const attachments = await client.rpc("entry_attachments", { target: entry.id }, { get: true });
+  const blocks = await client.rpc("entry_media_blocks", { target: entry.id }, { get: true });
+  const attachments = blocks.error?.code === "PGRST202"
+    ? await client.rpc("entry_attachments", { target: entry.id }, { get: true }) : blocks;
+  if (attachments.error) throw new Error("Couldn’t load attached media.");
+  const files = attachments.data ?? [];
+  if (draft) draft.files = files;
   const document = owner ? draft?.document :
     (await client.rpc("published_document", { target: entry.id }, { get: true })).data;
   const detail = <div className="entry-detail">
@@ -44,10 +49,9 @@ export default async function Entry({ params }: PageProps<"/entries/[slug]">) {
     <h1>{entry.title}</h1>
     {draft && <div className="entry-actions">
       <EntryEditor entry={draft} />
-      <EntryPreview entry={draft} />
+      <EntryPreview entry={draft} files={files} />
     </div>}
-    <RichContent document={document} text={entry.body} />
-    <Attachments ids={(attachments.data ?? []).map((item: { id: string }) => item.id)} />
+    <RichContent document={document} text={entry.body} files={files} />
     {draft && draft.tags.length > 0 && <div className="entry-tags">{draft.tags.map(tag => <span key={tag}>#{tag}</span>)}</div>}
     <div className="book-links">
       <Link href="/archives">My Archives</Link>

@@ -6,7 +6,7 @@ import { maxBytes, mediaTypes, type Media } from "@/lib/media";
 import { FolderDialog } from "../controls";
 import { useRouter } from "next/navigation";
 
-export function UploadDialog({ dismiss, onUpload }: { dismiss: () => void; onUpload?: (file: Media) => void }) {
+export function UploadDialog({ dismiss, onUpload, photosOnly }: { photosOnly?: boolean; dismiss: () => void; onUpload?: (file: Media) => void }) {
   const router = useRouter();
   const [photo, setPhoto] = useState<string>();
   useEffect(() => () => { if (photo) URL.revokeObjectURL(photo); }, [photo]);
@@ -36,6 +36,7 @@ export function UploadDialog({ dismiss, onUpload }: { dismiss: () => void; onUpl
     setMessage("");
     setError("");
     if (!(file instanceof File) || !file.size || !mediaTypes.includes(file.type)) return setError("Choose a supported file.");
+    if (photosOnly && !file.type.startsWith("image/")) return setError("Choose a photo.");
     if (file.size > maxBytes(file.type)) return setError("This file exceeds the size limit.");
     setBusy(true);
     try {
@@ -60,8 +61,8 @@ export function UploadDialog({ dismiss, onUpload }: { dismiss: () => void; onUpl
   return <FolderDialog title="Upload media" busy={busy} dismiss={dismiss}>
     <form className="media-upload" onSubmit={upload}>
       <p>New uploads are private. Right-click a file in Gallery to change its visibility.</p>
-      <label>JPEG, PNG or WebP up to 10 MiB<br />MP3, WAV, MP4 or WebM up to 25 MiB
-        <input type="file" name="file" required accept={mediaTypes.join(",")} disabled={busy}
+      <label>JPEG, PNG or WebP up to 10 MiB{!photosOnly && <><br />MP3, WAV, MP4 or WebM up to 25 MiB</>}
+        <input type="file" name="file" required accept={mediaTypes.filter(type => !photosOnly || type.startsWith("image/")).join(",")} disabled={busy}
           onChange={event => {
             const file = event.target.files?.[0];
             setPhoto(file?.type.startsWith("image/") ? URL.createObjectURL(file) : undefined);

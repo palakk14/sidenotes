@@ -6,12 +6,13 @@ import type { Entry } from "@/lib/supabase/entries";
 import { FolderDialog } from "./controls";
 import { saveDraft } from "./draft-action";
 import type { JSONContent } from "@tiptap/core";
+import { mediaIds, plainDocument } from "@/lib/rich-text";
 import { RichEditor } from "./rich-editor";
 import { MediaPicker } from "./media-picker";
 import { Button } from "./ui";
 
 type Folder = { id: string; name: string; parentId: string | null; path: string; privatePath: boolean };
-export type Draft = Entry & { document?: JSONContent; media: string[]; version: string; tags: string[]; draftDate: string; editor: string };
+export type Draft = Entry & { document?: JSONContent; media: string[]; files?: { id: string; mime_type: string }[]; version: string; tags: string[]; draftDate: string; editor: string };
 
 export function EntryEditor({ entry }: { entry: Draft }) {
   const [open, setOpen] = useState(false);
@@ -33,6 +34,15 @@ export function EditorDialog({ entry, blog = false, dismiss, onSave }: {
 }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
+  const initial = entry?.document ?? plainDocument(entry?.body ?? "");
+  const inline = new Set(mediaIds(initial));
+  const legacy = entry?.media.filter(id => !inline.has(id)) ?? [];
+  const content = legacy.length && entry?.editor !== "scrapbook" ? {
+    ...initial, content: [...(initial.content ?? []), ...legacy.map(id => ({
+      type: "mediaBlock", attrs: { id, mime: entry?.files?.find(file => file.id === id)?.mime_type },
+    }))],
+  } : initial;
+  const [expanded, setExpanded] = useState(false);
   const [format, setFormat] = useState(entry?.editor ?? "standard");
   const [tags, setTags] = useState<string[]>(entry?.tags ?? []);
   const [folders, setFolders] = useState<Folder[]>([]);
@@ -75,8 +85,9 @@ export function EditorDialog({ entry, blog = false, dismiss, onSave }: {
   }
 
   return (
-    <FolderDialog title={title} busy={busy} dismiss={dismiss}>
-      <form className="folder-form draft-editor" onSubmit={submit}>
+    <FolderDialog title={title} busy={busy} dismiss={expanded ? () => setExpanded(false) : dismiss}>
+      <form className="folder-form draft-editor" data-expanded={expanded}
+        onSubmit={event => expanded ? event.preventDefault() : submit(event)}>
         {entry && <><input type="hidden" name="id" value={entry.id} /><input type="hidden" name="editor" value={format} /></>}
         <label>Title<input name="title" required maxLength={160} defaultValue={entry?.title} /></label>
         {!entry && <>
@@ -90,8 +101,8 @@ export function EditorDialog({ entry, blog = false, dismiss, onSave }: {
           </select></label>
           {blog && <input type="hidden" name="blog" value="on" />}
         </>}
-        <RichEditor initial={entry?.document} text={entry?.body ?? ""} plain={format === "scrapbook"} />
-        <MediaPicker initial={entry?.media ?? []} />
+        <RichEditor expanded={expanded} toggle={() => setExpanded(!expanded)} initial={content} text={entry?.body ?? ""} plain={format === "scrapbook"} />
+        {format === "scrapbook" && <MediaPicker initial={entry?.media ?? []} />}
         <label>Entry date<input type="date" required name="date" defaultValue={entry?.draftDate ?? new Date().toLocaleDateString("sv-SE")} /></label>
         <label>Tags
           <select value="" onChange={event => {

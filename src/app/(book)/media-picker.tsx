@@ -10,13 +10,6 @@ import { PrivateLock } from "./ui";
 
 type FileItem = Media & { visibility?: string };
 
-export function Attachments({ ids }: { ids: string[] }) {
-  if (!ids.length) return null;
-  return <div className="attachment-links">{ids.map((id, index) =>
-    <a key={id} target="_blank" rel="noopener noreferrer" href={`/api/media?id=${id}`}>Attachment {index + 1} ↗</a>
-  )}</div>;
-}
-
 export function MediaPicker({ initial }: { initial: string[] }) {
   const [ids, setIds] = useState(initial);
   const [changed, setChanged] = useState(false);
@@ -37,7 +30,8 @@ export function MediaPicker({ initial }: { initial: string[] }) {
   </div>;
 }
 
-function Library({ ids, dismiss, apply }: {
+export function Library({ ids, dismiss, apply, singlePhoto = false }: {
+  singlePhoto?: boolean;
   ids: string[]; dismiss: () => void; apply: (ids: string[], files: FileItem[]) => void;
 }) {
   const [chosen, choose] = useState(ids);
@@ -62,8 +56,8 @@ function Library({ ids, dismiss, apply }: {
     load().catch(() => { if (!controller.signal.aborted) setStatus("Couldn’t load media."); });
     return () => controller.abort();
   }, [retry]);
-  const results = files.filter(file => file.original_name.toLowerCase().includes(search.trim().toLowerCase()));
-  return <FolderDialog title="Media library" busy={false} dismiss={dismiss}>
+  const results = files.filter(file => (!singlePhoto || file.mime_type.startsWith("image/")) && file.original_name.toLowerCase().includes(search.trim().toLowerCase()));
+  return <FolderDialog title={singlePhoto ? "Choose a photo" : "Media library"} busy={false} dismiss={dismiss}>
     <div className="library-picker">
       <input type="search" placeholder="Search files" aria-label="Search files" value={search}
         onKeyDown={event => { if (event.key === "Enter") event.preventDefault(); }}
@@ -73,7 +67,7 @@ function Library({ ids, dismiss, apply }: {
         : !results.length && <p>{files.length ? "No matching files." : "Upload your first file."}</p>}
       <div className="library-files">
         {results.map(file => <button type="button" key={file.id} aria-pressed={chosen.includes(file.id)}
-          onClick={() => choose(chosen.includes(file.id) ? chosen.filter(id => id !== file.id) : [...chosen, file.id])}>
+          onClick={() => choose(chosen.includes(file.id) ? chosen.filter(id => id !== file.id) : singlePhoto ? [file.id] : [...chosen, file.id])}>
           {file.mime_type.startsWith("image/") ?
             <Image unoptimized width={100} height={100} src={`/api/media?id=${file.id}&thumbnail`} alt="" /> :
             <span>{file.mime_type.startsWith("audio/") ? "♫" : "▷"}</span>}
@@ -84,8 +78,8 @@ function Library({ ids, dismiss, apply }: {
       <div><button type="button" disabled={!!status} onClick={() => setUpload(true)}>Upload media</button>
         <button type="button" className="paper-button" onClick={() => apply(chosen, files)}>Done ({chosen.length})</button></div>
     </div>
-    {upload && <UploadDialog dismiss={() => setUpload(false)} onUpload={file => {
-      setFiles([{ ...file, visibility: "private" }, ...files]); choose([...chosen, file.id]); setSearch(""); setUpload(false);
+    {upload && <UploadDialog photosOnly={singlePhoto} dismiss={() => setUpload(false)} onUpload={file => {
+      setFiles([{ ...file, visibility: "private" }, ...files]); choose(singlePhoto ? [file.id] : [...chosen, file.id]); setSearch(""); setUpload(false);
     }} />}
   </FolderDialog>;
 }

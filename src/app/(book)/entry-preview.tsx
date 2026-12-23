@@ -1,7 +1,7 @@
 "use client";
 
 import { RichContent } from "./rich-content";
-import { Attachments } from "./media-picker";
+import type { MediaBlock } from "@/lib/media";
 
 import { useState } from "react";
 import { FolderDialog } from "./controls";
@@ -10,7 +10,7 @@ import { Button } from "./ui";
 
 import type { Draft } from "./entry-editor";
 
-export function EntryPreview({ entry }: { entry: Draft }) {
+export function EntryPreview({ entry, files }: { entry: Draft; files: MediaBlock[] }) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
@@ -45,8 +45,7 @@ export function EntryPreview({ entry }: { entry: Draft }) {
       <article className="entry-preview">
         <small>{date} · {entry.blog ? "Blog" : "Diary"}</small>
         <h1>{entry.title}</h1>
-        <RichContent document={entry.document} text={entry.body} />
-        <Attachments ids={entry.media} />
+        <RichContent document={entry.document} text={entry.body} files={files} />
       </article>
       <p className="publish-note">{hidden
         ? entry.hidden_parent ? "A private folder keeps this entry hidden from visitors." : "Only you will see this private entry."

@@ -80,6 +80,7 @@ end $$;
 set local request.jwt.claim.sub='';
 set local role anon;
 do $$ begin
+  assert not exists(select from public.entry_media_blocks(current_setting('test.attached')::uuid));
   assert not exists(select from public.entry_attachments(current_setting('test.attached')::uuid));
 end $$;
 set local role authenticated;
@@ -88,6 +89,7 @@ update public.media set visibility='public';
 set local request.jwt.claim.sub='';
 set local role anon;
 do $$ begin
+  assert exists(select from public.entry_media_blocks(current_setting('test.attached')::uuid) where slot=0 and caption='Weekend');
   assert exists(select from public.entry_attachments(current_setting('test.attached')::uuid));
 end $$;
 set local role authenticated;

@@ -1,9 +1,10 @@
 "use server";
 
 import { getSchema } from "@tiptap/core";
-import { extensions, safeLink } from "@/lib/rich-text";
+import { extensions, safeLink, publicDocument } from "@/lib/rich-text";
 import { revalidatePath } from "next/cache";
-import { destinations } from "@/lib/supabase/folders";
+import { mediaTypes } from "@/lib/media";
+import { destinations, uuid } from "@/lib/supabase/folders";
 import { getOwner } from "@/lib/supabase/owner";
 import { createClient } from "@/lib/supabase/server";
 
@@ -31,6 +32,11 @@ export async function saveDraft(form: FormData) {
       if (doc.type !== schema.topNodeType) throw new Error();
       doc.check();
       doc.descendants(node => {
+        if (node.type.name === "mediaBlock") {
+          const { id, mime } = node.attrs;
+          if (typeof id !== "string" || !uuid.test(id) || !mediaTypes.includes(mime)) throw new Error();
+          if (!media.includes(id)) media.push(id);
+        }
         if (node.marks.some(mark => mark.type.name === "link" && !safeLink(mark.attrs.href))) throw new Error();
       });
       document = doc.toJSON();
@@ -70,12 +76,15 @@ export async function publishDraft(id: string, version: string, expectedTitle: s
   if (!parent || (parent.privatePath || node.visibility === "private") !== hidden) return stale;
   const title = node.name.trim();
   const text = draft.draft_content.text;
-  if (!title || typeof text !== "string" || !text.trim()) {
-    return { error: "Add a title and some text before publishing." };
+  if (!title || typeof text !== "string" || (!text.trim() && !draft.draft_metadata.media?.length)) {
+    return { error: "Add a title and some text or media before publishing." };
   }
   const metadata = { ...draft.draft_metadata, title };
   const result = await db.from("entries").update({
-    published_content: draft.draft_content,
+    published_content: draft.draft_content.document ? {
+      ...draft.draft_content,
+      document: publicDocument(draft.draft_content.document, metadata.media ?? []),
+    } : draft.draft_content,
     published_metadata: metadata,
     published_at: draft.published_at ?? new Date().toISOString(),
     entry_date: metadata.date ?? draft.entry_date,
@@ -98,7 +107,10 @@ export async function entryOptions(id: string, action: string) {
     .eq("node_id", id).single();
   if (error || !data) throw new Error("Entry unavailable.");
   const tags = data.draft_metadata.tags;
-  const draft = { ...entry, document: data.draft_content.document, media: data.draft_metadata.media ?? [], version: data.updated_at, editor: data.editor_type,
+  const files = data.draft_metadata.media?.length
+    ? await db.rpc("entry_attachments", { target: id }, { get: true }) : { data: [], error: null };
+  if (files.error) throw new Error("Couldn’t load media.");
+  const draft = { ...entry, files: files.data, document: data.draft_content.document, media: data.draft_metadata.media ?? [], version: data.updated_at, editor: data.editor_type,
     draftDate: data.draft_metadata.date ?? data.entry_date,
     tags: Array.isArray(tags) ? tags.filter(tag => typeof tag === "string") : [] };
   if (action !== "move" && action !== "copy") return { draft, folders: [], currentParent: "" };

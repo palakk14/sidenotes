@@ -280,7 +280,7 @@ main.book {
 .entry-detail:has(.private-lock) h1 { padding-right:2rem; }
 .visibility-target { position:relative; -webkit-touch-callout:none; }
 .visibility-target > .entry-detail { padding-right:1.5rem; }
-.folder-dialog:has(.draft-editor) { width:min(95vw,590px); max-height:92dvh; }
+.folder-dialog:has(.draft-editor) { width:min(96vw,860px); max-height:94dvh; }
 .folder-dialog .draft-editor { gap:.75rem; grid-template-columns:repeat(2,minmax(0,1fr)); }
 .draft-editor textarea { resize:vertical; min-height:7rem; padding:.8rem; background:#fffaf4; border:1px solid #bd7790; border-radius:8px; font:1rem/1.55 Georgia,serif; color:var(--ink); }
 .draft-editor p { font: .9rem/1.4 Arial,sans-serif; }
@@ -294,7 +294,7 @@ main.book {
 .entry-actions { display:flex; align-items:center; gap:.7rem; flex-wrap:wrap; margin:.75rem 0 1rem; }
 .entry-actions .paper-button { width:auto; border-radius:22px; box-shadow:none; border-color:#bd7790; color:#781337; }
 .entry-actions .paper-button ~ .paper-button { background:#ffe9ee; }
-.folder-dialog:has(.entry-preview) { width:min(95vw,670px); max-height:92dvh; }
+.folder-dialog:has(.entry-preview) { width:min(97vw,1000px); max-height:96dvh; }
 .entry-preview { min-width:0; padding:.7rem 0 1.4rem; border-bottom:1px dashed #bd7790; }
 .folder-dialog .publish-note { color:#781337; font: .95rem/1.4 Arial,sans-serif; }
 .folder-dialog .entry-actions { justify-content:center; margin:0; }
@@ -306,7 +306,7 @@ main.book {
 .entry-tags { display:flex; flex-wrap:wrap; gap:.65rem; margin-top:1.5rem; color:#914565; overflow-wrap:anywhere; }
 .entry-tags span { font:italic .95rem Georgia,serif; }
 .folder-dialog:has(.entry-preview) > div { grid-template-columns:minmax(0,1fr); }
-.entry-preview { max-height:48dvh; overflow-y:auto; overscroll-behavior:contain; padding-inline:.3rem; }
+.entry-preview { max-height:clamp(12rem,calc(96dvh - 16rem),75dvh); overflow-y:auto; overscroll-behavior:contain; padding-inline:.3rem; }
 .entry-preview h1 { font-size:clamp(1.65rem,4vw,2.45rem); }
 .folder-dialog .publish-note { text-align:center; }
 
@@ -444,7 +444,7 @@ main.book {
 .writing-tools [aria-label=Italic] { font-style:italic; }
 .writing-tools [aria-label=Underline] { text-decoration:underline; }
 .writing-tools input { min-width:0; flex:1 1 10rem; }
-.writing-area .tiptap { min-height:9rem; max-height:35dvh; overflow:auto; padding:.85rem; outline-offset:-3px; }
+.writing-area .tiptap { min-height:clamp(12rem,32dvh,24rem); max-height:48dvh; overflow:auto; padding:.85rem; outline-offset:-3px; }
 .note-prose { min-width:0; text-align:left; overflow-wrap:anywhere; margin-block:1rem; }
 .writing-area .note-prose { margin:0; }
 .note-prose,.draft-editor .note-prose p,.entry-preview .note-prose p,.entry-detail .note-prose p { font:1rem/1.65 Georgia,serif; color:var(--ink); white-space:pre-wrap; text-align:left; }
@@ -462,3 +462,63 @@ main.book {
 .note-prose table { border-collapse:collapse; width:100%; }
 .note-prose :is(th,td) { min-width:4rem; padding:.35rem; border:1px solid #bd7790; vertical-align:top; }
 .note-prose th,.note-prose .selectedCell { background:#ffe5ed; }
+
+.entry-media,.writing-area .note-prose figure { margin:1.25rem auto; max-width:100%; min-width:0; }
+.entry-media :is(img,video,audio),.writing-area .note-prose figure > * {
+  display:block; width:100%; max-width:100%; height:auto; max-height:56dvh; object-fit:contain; margin:auto; border-radius:6px;
+}
+.entry-media audio,.writing-area .note-prose figure audio { height:54px; }
+.entry-media figcaption { color:#781337; text-align:center; margin:.55rem 0 0; overflow-wrap:anywhere; font:1.08rem/1.45 "Bradley Hand","Segoe Print",cursive; }
+.writing-area .note-prose figure > video { max-height:170px; }
+.writing-area .note-prose figure { cursor:grab; }
+.writing-area .note-prose figure.ProseMirror-selectednode { outline:2px dashed #bd7790; outline-offset:3px; }
+.writing-tools button[aria-label="Insert media"] { background:#ffc6dc; }
+
+.writing-area .photo-tools { gap:.35rem; }
+.writing-area .photo-tools label { display:flex; flex:1 1 190px; align-items:center; gap:.5rem; font:bold .8rem Arial,sans-serif; }
+.writing-area .photo-tools input[type=range] { flex:1; min-width:70px; width:100%; accent-color:#a7164c; cursor:ew-resize; padding:0; }
+.photo-tools output { min-width:4ch; font-variant-numeric:tabular-nums; }
+.photo-tools button { text-transform:capitalize; }
+.note-prose figure[data-align=left] { margin-left:0; margin-right:auto; }
+.note-prose figure[data-align=right] { margin-left:auto; margin-right:0; }
+.note-prose figure[data-align] img { max-height:none; height:auto; width:100%; }
+
+.note-prose { display:flow-root; }
+.note-prose .photo-row { display:flex; gap:clamp(6px,1vw,14px); align-items:flex-start; clear:both; margin:1.15rem 0; }
+.note-prose .photo-row:empty { display:none; }
+.note-prose .photo-row > figure { flex:1 1 auto; margin:0; min-width:0; float:none; }
+.note-prose figure[data-wrap=true][data-align=left] { float:left; margin:.3rem 1rem .65rem 0; }
+.note-prose figure[data-wrap=true][data-align=right] { float:right; margin:.3rem 0 .65rem 1rem; }
+.note-prose > figure:not([data-wrap=true]),.note-prose > :is(hr,pre,.tableWrapper) { clear:both; }
+
+.folder-dialog:has(.draft-editor) > div { grid-template-columns:minmax(0,1fr); }
+.writing-header { display:flex; align-items:center; justify-content:space-between; padding:.25rem .75rem; color:#781337; font:bold .9rem Arial,sans-serif; }
+.writing-header button { display:flex; gap:.4rem; align-items:center; padding:.5rem; cursor:pointer; border-radius:8px; }
+.writing-header button:hover { background:#ffe5ed; }
+.folder-dialog:has(.draft-editor[data-expanded=true]) {
+  width:min(98vw,1180px); height:96dvh; max-height:96dvh; padding:16px 9px 10px;
+}
+.folder-dialog:has(.draft-editor[data-expanded=true]) > div {
+  height:100%; padding:clamp(8px,1.6vw,22px); grid-template-rows:minmax(0,1fr);
+}
+.folder-dialog:has(.draft-editor[data-expanded=true]) > div > :is(h2,.modal-close),
+.draft-editor[data-expanded=true] > :not(.writing-area) { display:none; }
+.folder-dialog .draft-editor[data-expanded=true] { display:block; min-height:0; height:100%; }
+.draft-editor[data-expanded=true] .writing-area { display:flex; flex-direction:column; height:100%; overflow:auto; }
+.draft-editor[data-expanded=true] .writing-area > * { flex-shrink:0; }
+.draft-editor[data-expanded=true] .writing-body { flex:1 0 8rem; min-height:0; }
+.draft-editor[data-expanded=true] .tiptap { min-height:0; height:100%; max-height:none; padding:clamp(1rem,3vw,2.5rem) max(1rem,calc((100% - 820px) / 2)); }
+.draft-editor[data-expanded=true] .note-prose :is(p,li) { font-size:1.1rem; line-height:1.75; }
+
+/* Keep the notebook navigation fixed while giving articles a larger page. */
+.book > article:has(.entry-detail) { max-width:1000px; flex:1; margin-top:clamp(1.75rem,4dvh,2.5rem); }
+.book-sheet:has(.entry-detail) { padding:clamp(1.75rem,4dvh,3rem) clamp(1rem,4vw,3.5rem); }
+.folder-dialog:has(.entry-preview) > div { gap:.75rem; padding-block:1.8rem 1rem; }
+:is(.entry-detail,.entry-preview) :is(.entry-text,.note-prose > p,.note-prose > blockquote,.note-prose > ul,.note-prose > ol) {
+  max-width:76ch; line-height:1.8;
+}
+:is(.entry-detail,.entry-preview) :is(.entry-text,.note-prose p) { font-size:clamp(1rem,1.35vw,1.125rem); }
+@media(max-width:660px) {
+  main.book:has(.entry-detail) { padding-inline:3vw; padding-bottom:1rem; }
+  .folder-dialog:has(.entry-preview) { padding-inline:6px; }
+}
