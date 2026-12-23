@@ -1,5 +1,7 @@
 "use server";
 
+import { getSchema } from "@tiptap/core";
+import { extensions, safeLink } from "@/lib/rich-text";
 import { revalidatePath } from "next/cache";
 import { destinations } from "@/lib/supabase/folders";
 import { getOwner } from "@/lib/supabase/owner";
@@ -17,14 +19,34 @@ export async function saveDraft(form: FormData) {
   const db = await createClient();
   const media = [...new Set(form.getAll("media").map(String))];
   const changed = form.has("mediaChanged");
-  const { data, error } = await db.rpc(changed ? "save_draft_with_media" : "save_entry_draft", {
-    ...(changed && { p_media: media }),
+  let text = String(form.get("text") ?? "");
+  let document;
+  if (form.get("editor") !== "scrapbook") {
+    const raw = form.get("document");
+    if (typeof raw !== "string") return { error: "Wait for the editor to finish loading." };
+    if (raw.length > 400000) return { error: "This entry is too long. Try splitting it into two entries." };
+    try {
+      const schema = getSchema(extensions);
+      const doc = schema.nodeFromJSON(JSON.parse(raw));
+      if (doc.type !== schema.topNodeType) throw new Error();
+      doc.check();
+      doc.descendants(node => {
+        if (node.marks.some(mark => mark.type.name === "link" && !safeLink(mark.attrs.href))) throw new Error();
+      });
+      document = doc.toJSON();
+      text = doc.textBetween(0, doc.content.size, "\n", "\n");
+    } catch { return { error: "Check the formatting and link addresses before saving." }; }
+  }
+  const { data, error } = await db.rpc(document ? "save_rich_entry" : changed ? "save_draft_with_media" : "save_entry_draft", {
+    ...((document || changed) && { p_media: media }),
+    ...(document && { p_document: document }),
     p_id: form.get("id"), p_parent: form.get("parent"), p_title: title,
-    p_text: String(form.get("text") ?? ""), p_date: form.get("date"),
+    p_text: text, p_date: form.get("date"),
     p_tags: tags, p_visibility: form.get("visibility"),
     p_editor: form.get("editor") ?? "standard", p_blog: form.get("blog") === "on",
   });
   if (error?.code === "23503") return { error: "An attachment is unavailable. Remove it and try again." };
+  if (document && error?.code === "PGRST202") return { error: "Run the rich entries SQL update to save formatted drafts." };
   if (changed && error?.code === "PGRST202") return { error: "Run the entry media migration before attaching files." };
   if (error || !data) return { error: error?.code === "PGRST202"
     ? "Draft saving needs the entry drafts SQL update."
@@ -72,11 +94,11 @@ export async function entryOptions(id: string, action: string) {
   if (!entry) throw new Error("Entry unavailable.");
   const db = await createClient();
   const { data, error } = await db.from("entries")
-    .select("draft_metadata,entry_date,editor_type,updated_at")
+    .select("draft_content,draft_metadata,entry_date,editor_type,updated_at")
     .eq("node_id", id).single();
   if (error || !data) throw new Error("Entry unavailable.");
   const tags = data.draft_metadata.tags;
-  const draft = { ...entry, media: data.draft_metadata.media ?? [], version: data.updated_at, editor: data.editor_type,
+  const draft = { ...entry, document: data.draft_content.document, media: data.draft_metadata.media ?? [], version: data.updated_at, editor: data.editor_type,
     draftDate: data.draft_metadata.date ?? data.entry_date,
     tags: Array.isArray(tags) ? tags.filter(tag => typeof tag === "string") : [] };
   if (action !== "move" && action !== "copy") return { draft, folders: [], currentParent: "" };

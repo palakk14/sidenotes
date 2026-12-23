@@ -1,5 +1,6 @@
 "use client";
 
+import { RichContent } from "./rich-content";
 import { Attachments } from "./media-picker";
 
 import { useState } from "react";
@@ -44,7 +45,7 @@ export function EntryPreview({ entry }: { entry: Draft }) {
       <article className="entry-preview">
         <small>{date} · {entry.blog ? "Blog" : "Diary"}</small>
         <h1>{entry.title}</h1>
-        <p className="entry-text">{entry.body}</p>
+        <RichContent document={entry.document} text={entry.body} />
         <Attachments ids={entry.media} />
       </article>
       <p className="publish-note">{hidden

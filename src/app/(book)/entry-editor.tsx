@@ -5,11 +5,13 @@ import { useEffect, useState, type FormEvent } from "react";
 import type { Entry } from "@/lib/supabase/entries";
 import { FolderDialog } from "./controls";
 import { saveDraft } from "./draft-action";
+import type { JSONContent } from "@tiptap/core";
+import { RichEditor } from "./rich-editor";
 import { MediaPicker } from "./media-picker";
 import { Button } from "./ui";
 
 type Folder = { id: string; name: string; parentId: string | null; path: string; privatePath: boolean };
-export type Draft = Entry & { media: string[]; version: string; tags: string[]; draftDate: string; editor: string };
+export type Draft = Entry & { document?: JSONContent; media: string[]; version: string; tags: string[]; draftDate: string; editor: string };
 
 export function EntryEditor({ entry }: { entry: Draft }) {
   const [open, setOpen] = useState(false);
@@ -31,6 +33,7 @@ export function EditorDialog({ entry, blog = false, dismiss, onSave }: {
 }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
+  const [format, setFormat] = useState(entry?.editor ?? "standard");
   const [tags, setTags] = useState<string[]>(entry?.tags ?? []);
   const [folders, setFolders] = useState<Folder[]>([]);
   const [error, setError] = useState("");
@@ -74,20 +77,20 @@ export function EditorDialog({ entry, blog = false, dismiss, onSave }: {
   return (
     <FolderDialog title={title} busy={busy} dismiss={dismiss}>
       <form className="folder-form draft-editor" onSubmit={submit}>
-        {entry && <input type="hidden" name="id" value={entry.id} />}
+        {entry && <><input type="hidden" name="id" value={entry.id} /><input type="hidden" name="editor" value={format} /></>}
         <label>Title<input name="title" required maxLength={160} defaultValue={entry?.title} /></label>
         {!entry && <>
           <label>Save inside<select name="parent" required>
             {!folders.length && <option value="">Loading folders…</option>}
             {folders.map(folder => <option key={folder.id} value={folder.id}>{folder.path}{folder.privatePath ? " 🔒" : ""}</option>)}
           </select></label>
-          <label>Format<select name="editor">
+          <label>Format<select name="editor" value={format} onChange={event => setFormat(event.target.value)}>
             <option value="standard">Standard</option>
             <option value="scrapbook">Scrapbook · text only for now</option>
           </select></label>
           {blog && <input type="hidden" name="blog" value="on" />}
         </>}
-        <label>Content<textarea name="text" rows={5} defaultValue={entry?.body} placeholder="Start writing…" /></label>
+        <RichEditor initial={entry?.document} text={entry?.body ?? ""} plain={format === "scrapbook"} />
         <MediaPicker initial={entry?.media ?? []} />
         <label>Entry date<input type="date" required name="date" defaultValue={entry?.draftDate ?? new Date().toLocaleDateString("sv-SE")} /></label>
         <label>Tags
