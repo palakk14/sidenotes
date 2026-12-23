@@ -1,6 +1,7 @@
 import { getOwner } from "@/lib/supabase/owner";
 import { createClient } from "@/lib/supabase/server";
-import { SectionOptions } from "../section-options";
+import { Gallery } from "./library";
+import type { GalleryItem } from "@/lib/media";
 import { PhotoViewer } from "./photo-viewer";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -9,7 +10,7 @@ import { Heart, Polaroid } from "../../polaroid";
 
 export const metadata = { title: "Gallery · Side Notes" };
 
-export default async function Gallery({ searchParams }: PageProps<"/gallery">) {
+export default async function GalleryPage({ searchParams }: PageProps<"/gallery">) {
   const { photo } = await searchParams;
   if (photo !== undefined) {
     const current = photos.find(item => item.name === photo);
@@ -22,13 +23,20 @@ export default async function Gallery({ searchParams }: PageProps<"/gallery">) {
     );
   }
 
-  const owner = await getOwner(await createClient(true));
+  const db = await createClient(true);
+  const owner = Boolean(await getOwner(db));
+  const items: GalleryItem[] = [];
+  let unavailable = false;
+  for (let start = 0; ; start += 250) {
+    const query = owner ? db.from("media").select("id,mime_type,original_name,visibility")
+      : db.rpc("gallery_media", {}, { get: true });
+    const { data, error } = await query.order("created_at", { ascending: false }).order("id").range(start, start + 249);
+    if (error) { unavailable = true; break; }
+    items.push(...data);
+    if (data.length < 250) break;
+  }
   return (
-    <>
-      <small>Camera roll · {photos.length} photos</small>
-      <h1>Gallery</h1>
-      {owner && <div className="paper-tools"><SectionOptions section="gallery" owner /></div>}
-      <div className="photo-grid">
+    <Gallery items={items} owner={owner} count={photos.length} unavailable={unavailable}>
         {photos.map(item => (
           <Link
             key={item.name}
@@ -37,10 +45,10 @@ export default async function Gallery({ searchParams }: PageProps<"/gallery">) {
             className="print"
           >
             <GalleryPrint item={item} linked />
+            <span className="media-caption">{item.description}</span>
           </Link>
         ))}
-      </div>
-    </>
+    </Gallery>
   );
 }
 
