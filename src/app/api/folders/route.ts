@@ -36,9 +36,10 @@ async function saveFolder(request: Request, editing: boolean) {
   const restore = editing && body?.action === "restore";
   const privacy = editing && body?.action === "privacy";
   if (privacy && body.visibility === undefined) return fail("Choose a visibility.", 400);
+  const copying = editing && body?.action === "copy";
   const moving = editing && body?.action === "move";
   const name = typeof body?.name === "string" ? body.name.trim() : "";
-  if (!privacy && !trash && !restore && !moving && (!name || name.length > 120 || name === "." || name === ".." || /[/\\]|\p{Cc}/u.test(name))) {
+  if (!copying && !privacy && !trash && !restore && !moving && (!name || name.length > 120 || name === "." || name === ".." || /[/\\]|\p{Cc}/u.test(name))) {
     return fail("Use 1–120 characters without slashes or control characters.", 400);
   }
   const { visibility = "private", parentId = null } = body;
@@ -52,6 +53,16 @@ async function saveFolder(request: Request, editing: boolean) {
   if (!folders) return fail("Couldn’t load archive folders.", 503);
   if (editing) {
     if (typeof body.id !== "string" || !uuid.test(body.id)) return fail("Invalid folder.", 400);
+    if (copying) {
+      const destination = folders.find(folder => folder.id === parentId);
+      if (!destination) return fail("Choose an available folder.", 400);
+      const { data, error } = await db.rpc("copy_archive_item", {
+        source_id: body.id, destination_id: destination.id,
+      });
+      if (error?.code === "PGRST202") return fail("Run the Copy SQL update first.", 503);
+      if (error || !data) return fail("Couldn’t copy this item. Check the destination and try again.", 409);
+      return Response.json({ id: data, destination: destination.path }, { headers });
+    }
     if (privacy || ((moving || trash) && body.kind === "entry")) {
       const { data: item, error: lookup } = await db.from("nodes")
         .select("id,kind,parent_id,visibility").eq("id", body.id).is("deleted_at", null).maybeSingle();
@@ -87,15 +98,18 @@ async function saveFolder(request: Request, editing: boolean) {
         .not("deleted_at", "is", null).maybeSingle();
       if (error) return fail("Couldn’t load Trash.", 503);
       if (!removed?.deleted_batch_id) return fail("Item no longer in Trash.", 404);
-      const parent = folders.find(folder => folder.id === removed.parent_id);
-      if (!parent) return fail("Restore the parent folder first.", 409);
+      const parent = folders.find(folder => folder.id === (parentId ?? removed.parent_id));
+      if (!parent) return fail("Choose an available destination or restore the parent folder first.", 409);
       if (removed.kind === "folder" && folders.some(folder => folder.parentId === parent.id && folder.name === removed.name)) {
-        return fail("Rename the existing folder in " + parent.path + " before restoring.", 409);
+        return fail("A folder with that name already exists in " + parent.path + ". Choose another destination.", 409);
       }
       const result = await db.from("nodes")
-        .update({ deleted_at: null, deleted_batch_id: null, original_parent_id: null })
+        .update({
+          deleted_at: null, deleted_batch_id: null, original_parent_id: null, parent_id: parent.id,
+          ...(parent.id !== removed.parent_id ? { visibility: "private" } : {}),
+        })
         .eq("id", removed.id).eq("deleted_batch_id", removed.deleted_batch_id)
-        .eq("parent_id", parent.id).select("id,name").maybeSingle();
+        .eq("parent_id", removed.parent_id).select("id,name").maybeSingle();
       if (result.error || !result.data) return fail("Couldn’t restore this item. Refresh and retry.", 409);
       return Response.json({ folder: result.data, destination: parent.path }, { headers });
     }

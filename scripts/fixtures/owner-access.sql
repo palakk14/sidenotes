@@ -145,3 +145,50 @@ do $$ begin
   assert (select title='Newer' and body='live' from public.side_notes_feed(false));
 end $$;
 rollback;
+
+begin;
+insert into auth.users values ('00000000-0000-4000-8000-000000000001');
+insert into sidenotes_private.owner_config(user_id) select id from auth.users;
+set local role authenticated;
+set local request.jwt.claim.sub = '00000000-0000-4000-8000-000000000002';
+do $$ begin
+  begin
+    perform public.copy_archive_item(gen_random_uuid(),gen_random_uuid());
+    assert false;
+  exception when insufficient_privilege then null; end;
+end $$;
+set local request.jwt.claim.sub = '00000000-0000-4000-8000-000000000001';
+do $$
+declare
+  root uuid := (select id from public.nodes where parent_id is null);
+  parent uuid := (select id from public.nodes where name='College');
+  child uuid := (select id from public.nodes where name='First Year');
+  note uuid;
+  copied uuid;
+  duplicate uuid;
+begin
+  perform public.save_entry_draft(null,child,'Journal','Original',current_date,array['travel'],'public','scrapbook',true);
+  select id into note from public.nodes where name='Journal';
+  update public.entries set pinned=true, published_at=now(),status='published',published_metadata=draft_metadata,
+    published_content=draft_content,draft_content='{"text":"New edits","media":["image.jpg"]}' where node_id=note;
+  update public.nodes set deleted_at=now(),deleted_batch_id=gen_random_uuid() where name='Second Year';
+  begin
+    perform public.copy_archive_item(parent,child);
+    assert false;
+  exception when sqlstate 'PT409' then null; end;
+  copied := public.copy_archive_item(parent,root);
+  assert (select count(*) from public.nodes where parent_id=copied)=1;
+  select n.id into strict duplicate from public.nodes n join public.nodes f on f.id=n.parent_id
+    where f.parent_id=copied and f.name='First Year' and n.name='Journal';
+  assert duplicate<>note;
+  assert exists(select from public.entries where node_id=duplicate and status='draft' and not pinned
+    and draft_content->>'text'='New edits' and draft_content->'media'='["image.jpg"]' and is_blog
+    and editor_type='scrapbook' and published_at is null and draft_metadata->'tags'='["travel"]');
+  update public.entries set draft_content='{}' where node_id=duplicate;
+  assert (select draft_content->>'text'='New edits' from public.entries where node_id=note);
+  perform public.copy_archive_item(note,child);
+  perform public.copy_archive_item(note,child);
+  assert exists(select from public.nodes where name='Journal (copy 2)' and visibility='private');
+  assert not exists(select from public.public_archive_index() where id in (copied,duplicate));
+end $$;
+rollback;

@@ -60,7 +60,7 @@ export async function publishDraft(id: string, version: string, expectedTitle: s
   return { success: true };
 }
 
-export async function entryOptions(id: string, move: boolean) {
+export async function entryOptions(id: string, action: string) {
   if (!(await getOwner())) throw new Error("Owner sign-in required.");
   const { readEntries } = await import("@/lib/supabase/entries");
   const entry = (await readEntries()).entries.find(item => item.id === id);
@@ -74,11 +74,11 @@ export async function entryOptions(id: string, move: boolean) {
   const draft = { ...entry, version: data.updated_at, editor: data.editor_type,
     draftDate: data.draft_metadata.date ?? data.entry_date,
     tags: Array.isArray(tags) ? tags.filter(tag => typeof tag === "string") : [] };
-  if (!move) return { draft, folders: [] };
+  if (action !== "move" && action !== "copy") return { draft, folders: [], currentParent: "" };
   const { data: node } = await db.from("nodes").select("parent_id").eq("id", id).single();
   if (!node) throw new Error("Entry unavailable.");
-  const folders = (await destinations(db)).filter(folder => folder.id !== node.parent_id);
-  return { draft, folders };
+  const folders = (await destinations(db)).filter(folder => action === "copy" || folder.id !== node.parent_id);
+  return { draft, folders, currentParent: node.parent_id };
 }
 
 export async function setPinned(id: string, pinned: boolean) {

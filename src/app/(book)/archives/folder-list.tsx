@@ -21,12 +21,13 @@ type Item = {
 const actions = {
   rename: ["Rename", "Rename folder"],
   move: ["Move", "Move folder"],
+  copy: ["Copy", "Copy folder"],
   privacy: ["Visibility", "Folder visibility"],
   trash: ["Delete", "Delete folder"],
 } as const;
 type Action = keyof typeof actions;
 
-type Removed = { kind: Item["kind"]; id: string; name: string; parent: string; available: boolean; deletedAt: string };
+type Removed = { parentId: string; kind: Item["kind"]; id: string; name: string; parent: string; available: boolean; deletedAt: string };
 type Archive = { trashIds?: string[]; trash?: Removed[]; owner: boolean; nodes?: Item[]; topLevel?: { name: string }[] };
 
 const viewKey = "sidenotes.archive.view";
@@ -54,6 +55,8 @@ export function FolderList({ folder, trashFrom }: { folder?: string; trashFrom?:
       options.current.querySelector("summary")?.focus();
     }
   }
+  const [restoring, setRestoring] = useState<Removed>();
+  const [restoreTo, setRestoreTo] = useState("");
   const [confirmation, setConfirmation] = useState<string[]>();
   const [inTrash, setInTrash] = useState(Boolean(trashFrom));
   const [list, setList] = useState(readListView);
@@ -73,7 +76,8 @@ export function FolderList({ folder, trashFrom }: { folder?: string; trashFrom?:
   const editing = mode && mode !== "create" ? mode : null;
   const [visibility, setVisibility] = useState<"public" | "private">("private");
   const renaming = editing?.action === "rename" ? editing.item : null;
-  const moving = editing?.action === "move" ? editing.item : null;
+  const copying = editing?.action === "copy";
+  const moving = editing && (copying || editing.action === "move") ? editing.item : null;
   const touch = useRef<(() => void) | null>(null);
   useEffect(() => () => touch.current?.(), []);
   const [dragged, setDragged] = useState<string>();
@@ -123,14 +127,14 @@ export function FolderList({ folder, trashFrom }: { folder?: string; trashFrom?:
     .sort((a,b) => a.name.localeCompare(b.name));
 
   const paths = new Map<string, string>();
-  if (moving) {
+  if (moving || restoring) {
     // The archive API returns parents before children. Skipping a folder skips its subtree.
     for (const node of nodes) {
-      if (node.kind !== "folder" || node.id === moving.id) continue;
+      if (node.kind !== "folder" || node.id === moving?.id) continue;
       if (!node.parent_id) paths.set(node.id, node.name);
       else if (paths.has(node.parent_id)) paths.set(node.id, paths.get(node.parent_id) + " / " + node.name);
     }
-    if (moving.parent_id) paths.delete(moving.parent_id);
+    if (!copying && moving?.parent_id) paths.delete(moving.parent_id);
   }
   const destinations = [...paths].sort((a, b) => a[1].localeCompare(b[1]));
 
@@ -197,7 +201,7 @@ export function FolderList({ folder, trashFrom }: { folder?: string; trashFrom?:
     if (editing?.action === "trash") return saveFolder({ action: "trash", id: editing.item.id });
     if (editing?.action === "privacy") return saveFolder({ action: "privacy", id: editing.item.id, visibility });
     const form = new FormData(event.currentTarget);
-    return saveFolder(moving ? { action: "move", id: moving.id, parentId: form.get("parentId") }
+    return saveFolder(moving ? { action: copying ? "copy" : "move", id: moving.id, parentId: form.get("parentId") }
       : renaming ? { id: renaming.id, name: form.get("name") }
       : { parentId: current?.id, name: form.get("name"), visibility: form.get("visibility") });
   }
@@ -216,9 +220,10 @@ export function FolderList({ folder, trashFrom }: { folder?: string; trashFrom?:
         if (response.status === 401) setRevision(n => n + 1);
         return;
       }
+      setRestoring(undefined);
       setMode(null);
       setQuery("");
-      const name = result.folder.name;
+      const name = result.folder?.name;
       if (payload.action === "trash") setMessage(`Moved ${name} to Trash.`);
       else if (payload.action === "privacy") {
         setMessage(result.folder.visibility === "public" && current?.privatePath
@@ -226,6 +231,7 @@ export function FolderList({ folder, trashFrom }: { folder?: string; trashFrom?:
           : "Visibility saved.");
       }
       else if (payload.action === "restore") setMessage(`Restored ${name} to ${result.destination}.`);
+      else if (payload.action === "copy") setMessage(`Copied to ${result.destination}.`);
       else if (payload.action === "move") setMessage(`Moved ${name} to ${result.destination}`);
       else setMessage((renaming ? "Renamed to " : "Created ") + name);
       setRevision(n => n + 1);
@@ -270,16 +276,16 @@ export function FolderList({ folder, trashFrom }: { folder?: string; trashFrom?:
         </>
       ) : moving ? (
         <>
-          <label>Move “{moving.name}” to
-            <select name="parentId" required defaultValue="" autoFocus disabled={busy}>
+          <label>{copying ? "Copy" : "Move"} “{moving.name}” to
+            <select name="parentId" required defaultValue={copying ? moving.parent_id ?? "" : ""} autoFocus disabled={busy}>
               <option disabled value="">{destinations.length ? "Choose a folder" : "No other folders available"}</option>
               {destinations.map(([id, path]) => (
                 <option key={id} value={id}>{path}{byId.get(id)?.privatePath ? " 🔒" : ""}</option>
               ))}
             </select>
           </label>
-          {moving.privatePath && <span>This folder will stay private after moving.</span>}
-          <Button type="submit" disabled={busy || !destinations.length}>{busy ? "Moving…" : "Move here"}</Button>
+          {copying ? <span>The copy and its contents will be private. Entries will be saved as drafts.</span> : moving.privatePath && <span>This folder will stay private after moving.</span>}
+          <Button type="submit" disabled={busy || !destinations.length}>{copying ? (busy ? "Copying…" : "Copy here") : busy ? "Moving…" : "Move here"}</Button>
         </>
       ) : (
         <>
@@ -296,6 +302,11 @@ export function FolderList({ folder, trashFrom }: { folder?: string; trashFrom?:
       {message && <p role="alert">{message}</p>}
     </form>
   );
+
+  function cancelRestore() {
+    setRestoring(undefined);
+    setMessage("");
+  }
 
   async function emptyTrash() {
     if (!confirmation || busy) return;
@@ -328,7 +339,30 @@ export function FolderList({ folder, trashFrom }: { folder?: string; trashFrom?:
         {!!archive.trashIds?.length && <button type="button" className="trash-clear" aria-haspopup="dialog" disabled={busy}
           onClick={() => { setMessage(""); setConfirmation(archive.trashIds); }}><TrashIcon />Clear Trash</button>}
       </div>
-      {message && <p role="status">{message}</p>}
+      {message && !restoring && <p role="status">{message}</p>}
+      {restoring && <FolderDialog title="Restore item" busy={busy} dismiss={cancelRestore}>
+        <form className="folder-form" onSubmit={event => {
+          event.preventDefault();
+          if (restoreTo && !busy) void saveFolder({ action: "restore", id: restoring.id, parentId: restoreTo });
+        }}>
+          <label>Restore “{restoring.name}” to
+            <select required disabled={busy} value={restoreTo} onChange={event => {
+              setRestoreTo(event.target.value);
+              setMessage("");
+            }}>
+              <option disabled value="">Choose a folder</option>
+              {destinations.map(([id, path]) => (
+                <option key={id} value={id}>{path}{id === restoring.parentId ? " (original)" : ""}</option>
+              ))}
+            </select>
+          </label>
+          {!restoring.available && <p>The original folder is in Trash. Choose another location or restore that folder first.</p>}
+          {restoreTo && restoreTo !== restoring.parentId && <p>This item will be private in its new location.</p>}
+          <Button type="submit" disabled={!restoreTo || busy}>{busy ? "Restoring…" : "Restore here"}</Button>
+          <button type="button" className="folder-cancel" disabled={busy} onClick={cancelRestore}>Cancel</button>
+          {message && <p role="alert">{message}</p>}
+        </form>
+      </FolderDialog>}
       {confirmation && <FolderDialog title="Clear Trash?" busy={busy} dismiss={() => setConfirmation(undefined)}>
         <p>Permanently delete {confirmation.length} {confirmation.length === 1 ? "item" : "items"}, including everything inside trashed folders? This cannot be undone.</p>
         <div className="entry-actions">
@@ -352,10 +386,14 @@ export function FolderList({ folder, trashFrom }: { folder?: string; trashFrom?:
                 <div className="trash-meta">From {item.parent} · <time dateTime={item.deletedAt}>
                   {new Date(item.deletedAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}
                 </time></div>
-                {!item.available && <div className="trash-hint">Restore the parent folder first.</div>}
+                {!item.available && <div className="trash-hint">Original folder in Trash</div>}
               </div>
-              <button className="trash-restore" disabled={busy || !item.available}
-                onClick={() => saveFolder({ action: "restore", id: item.id })}>
+              <button className="trash-restore" disabled={busy} aria-haspopup="dialog"
+                onClick={() => {
+                  setMessage("");
+                  setRestoring(item);
+                  setRestoreTo(item.available ? item.parentId : "");
+                }}>
                 <svg aria-hidden="true" width="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                   <path d="M7 3 2 8l5 5M3 8h9a5 5 0 0 1 0 10H9" />
                 </svg>Restore
@@ -434,7 +472,7 @@ export function FolderList({ folder, trashFrom }: { folder?: string; trashFrom?:
                 const file = <Link className="archive-file" href={`/entries/open/${item.id}`}
                   draggable={false} prefetch={false}>{content}</Link>;
                 if (!archive.owner) return <span key={item.id}>{file}</span>;
-                return <EntryMenu key={item.id} id={item.id} card dragProps={dragSource(item)} onChange={() => setRevision(n => n + 1)}>
+                return <EntryMenu key={item.id} id={item.id} card dragProps={dragSource(item)} onChange={notice => { setMessage(notice); setRevision(n => n + 1); }}>
                   {file}
                 </EntryMenu>;
               }

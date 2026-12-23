@@ -49,7 +49,7 @@ export async function GET() {
       const parent = byId.get(row.parent_id!);
       return {
         id: row.id, name: row.name, kind: row.kind, deletedAt: row.deleted_at,
-        parent: parent?.name, available: !!parent && active.has(parent.id),
+        parentId: row.parent_id, parent: parent?.name, available: !!parent && active.has(parent.id),
       };
     }).sort((a, b) => Date.parse(b.deletedAt!) - Date.parse(a.deletedAt!));
     // Descendants of a trashed folder are excluded from the active tree too.

@@ -10,7 +10,7 @@ import { Button, PrivateLock } from "./ui";
 import { entryOptions, setPinned } from "./draft-action";
 import { EditorDialog } from "./entry-editor";
 
-const labels = { edit: "Edit", move: "Move", privacy: "Visibility", trash: "Delete" };
+const labels = { edit: "Edit", move: "Move", copy: "Copy", privacy: "Visibility", trash: "Delete" };
 type Action = keyof typeof labels;
 
 function VisibilityMenu({ children, onOpen, card = false, dragProps, pinButton }: {
@@ -87,9 +87,10 @@ export function EntryPrivacy({ entry, children, detail = false }: { entry: Entry
 }
 
 export function EntryMenu({ id, children, detail, card, dragProps, onChange, pinButton }: {
-  id: string; children: ReactNode; pinButton?: ReactNode; detail?: boolean; card?: boolean; dragProps?: HTMLAttributes<HTMLElement>; onChange?: () => void;
+  id: string; children: ReactNode; pinButton?: ReactNode; detail?: boolean; card?: boolean; dragProps?: HTMLAttributes<HTMLElement>; onChange?: (message: string) => void;
 }) {
   const router = useRouter();
+  const [notice, setNotice] = useState("");
   const [action, setAction] = useState<Action>();
   const [options, setOptions] = useState<Awaited<ReturnType<typeof entryOptions>>>();
   const [value, setValue] = useState("private");
@@ -99,12 +100,13 @@ export function EntryMenu({ id, children, detail, card, dragProps, onChange, pin
   const dismiss = () => setAction(undefined);
 
   async function open(next: Action) {
+    setNotice("");
     setAction(next);
     setError("");
     setOptions(undefined);
     setBusy(true);
     try {
-      const data = await entryOptions(id, next === "move");
+      const data = await entryOptions(id, next);
       setOptions(data);
       setValue(data.draft.visibility);
     } catch {
@@ -126,8 +128,10 @@ export function EntryMenu({ id, children, detail, card, dragProps, onChange, pin
         setError((await response.json()).error);
         return;
       }
+      const confirmation = action === "copy" ? `Copied to ${(await response.json()).destination} as a private draft.` : "";
+      if (onChange) onChange(confirmation);
+      else setNotice(confirmation);
       dismiss();
-      onChange?.();
       if (detail && action === "trash") router.replace(entry?.blog ? "/blogs" : "/entries");
       router.refresh();
     } catch {
@@ -139,8 +143,9 @@ export function EntryMenu({ id, children, detail, card, dragProps, onChange, pin
 
   return <>
     <VisibilityMenu pinButton={pinButton} dragProps={dragProps} card={card} onOpen={open}>{children}</VisibilityMenu>
+    {notice && <p className="copy-notice" role="status">{notice}</p>}
     {action && (action === "edit" && entry
-      ? <EditorDialog entry={entry} dismiss={dismiss} onSave={onChange} />
+      ? <EditorDialog entry={entry} dismiss={dismiss} onSave={() => onChange?.("")} />
       : <FolderDialog title={action === "privacy" ? "Entry visibility" : labels[action] + " entry"} busy={busy} dismiss={dismiss}>
         {!entry ? <p role="status">{error || "Opening entry…"}</p> :
           <form className="folder-form" onSubmit={event => {
@@ -149,17 +154,17 @@ export function EntryMenu({ id, children, detail, card, dragProps, onChange, pin
           }}>
             {action === "trash" ? (
               <p>Move “{entry.title}” to Trash? You can restore it later from Archives.</p>
-            ) : action === "move" ? (
+            ) : action === "move" || action === "copy" ? (
               <>
-                <label>Move “{entry.title}” to
-                  <select name="parentId" required defaultValue="">
+                <label>{labels[action]} “{entry.title}” to
+                  <select name="parentId" required defaultValue={action === "copy" ? options?.currentParent : ""}>
                     <option value="" disabled>{options?.folders.length ? "Choose a folder" : "No other folders available"}</option>
                     {options?.folders.map(folder => <option key={folder.id} value={folder.id}>
                       {folder.path}{folder.privatePath ? " 🔒" : ""}
                     </option>)}
                   </select>
                 </label>
-                {(entry.hidden_parent || entry.visibility === "private") && <p>This entry will stay private.</p>}
+                {action === "copy" ? <p>The copy will be a private draft.</p> : (entry.hidden_parent || entry.visibility === "private") && <p>This entry will stay private.</p>}
               </>
             ) : (
               <>
@@ -174,8 +179,8 @@ export function EntryMenu({ id, children, detail, card, dragProps, onChange, pin
                   : "Visitors can read the published version. Draft edits stay private."}</p>
               </>
             )}
-            <Button type="submit" disabled={busy || (action === "privacy" && value === entry.visibility) || (action === "move" && !options?.folders.length)}>
-              {busy ? "Saving…" : action === "trash" ? "Move to Trash" : action === "move" ? "Move here" : "Save visibility"}
+            <Button type="submit" disabled={busy || (action === "privacy" && value === entry.visibility) || ((action === "move" || action === "copy") && !options?.folders.length)}>
+              {busy ? "Saving…" : action === "trash" ? "Move to Trash" : action === "move" ? "Move here" : action === "copy" ? "Copy here" : "Save visibility"}
             </Button>
             <button className="folder-cancel" type="button" disabled={busy} onClick={dismiss}>Cancel</button>
             {error && <p role="alert">{error}</p>}
