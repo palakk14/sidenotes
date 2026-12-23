@@ -4,7 +4,9 @@ import { cache } from "react";
 import { createClient } from "./server";
 import { getOwner } from "./owner";
 
-export type Entry = {
+import { searchMetadata, type SearchFields } from "./search";
+
+export type Entry = SearchFields & {
   id: string; slug: string; title: string; body: string; folder: string;
   date: string; blog: boolean; visibility: "public" | "private";
   pinned?: boolean; published_at?: string | null;
@@ -39,6 +41,10 @@ export const readEntries = cache(async (previews = false) => {
     }
     if (data.length < 500) break;
     start += data.length;
+  }
+  if (!previews && entries.length) {
+    const metadata = await searchMetadata(db);
+    for (const entry of entries) Object.assign(entry, metadata.get(entry.id));
   }
   return { entries, owner, pending: false };
 });

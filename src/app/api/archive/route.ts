@@ -1,3 +1,4 @@
+import { searchMetadata } from "@/lib/supabase/search";
 import { getOwner } from "@/lib/supabase/owner";
 import { createClient } from "@/lib/supabase/server";
 
@@ -42,6 +43,8 @@ export async function GET() {
         nodes.push({ ...row, privatePath: parent.privatePath || row.visibility === "private" });
       }
     }
+    const metadata = await searchMetadata(db, true);
+    for (const node of nodes) Object.assign(node, metadata.get(node.id));
     if (!owner) return Response.json({ owner, nodes }, { headers });
     const active = new Set(nodes.map(node => node.id));
     const byId = new Map(rows.map(row => [row.id, row]));

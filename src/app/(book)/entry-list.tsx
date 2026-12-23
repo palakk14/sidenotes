@@ -1,5 +1,6 @@
 "use client";
 
+import { matches, useSorting } from "./sorting";
 import { EditorDialog } from "./entry-editor";
 import { EntryPrivacy } from "./entry-privacy";
 import { SectionOptions } from "./section-options";
@@ -15,12 +16,13 @@ export function EntryList({ items, owner, blog }: { items: Entry[]; owner: boole
   const [pinned, setPinned] = useState(false);
   const [folder, setFolder] = useState("");
   const folders = [...new Set(items.map(item => item.folder))].sort();
+  const sorting = useSorting(blog ? "blogs" : "entries");
   const term = query.trim().toLowerCase();
   const results = items.filter(item =>
     (!pinned || item.pinned) && (!kind || (kind === "Blog") === item.blog) &&
     (!folder || item.folder === folder) &&
-    [item.title, item.body, item.folder].some(field => field.toLowerCase().includes(term))
-  );
+    matches(item, term)
+  ).sort(sorting.compare);
 
 
   return (
@@ -29,11 +31,12 @@ export function EntryList({ items, owner, blog }: { items: Entry[]; owner: boole
         <div className="paper-tools">
           <SearchField label="Search entries" value={query} onChange={setQuery} />
           {(owner || items.length > 1) && (
-            <SectionOptions owner={owner} section={blog ? "blogs" : "entries"}
+            <SectionOptions sort={sorting.show} owner={owner} section={blog ? "blogs" : "entries"}
               create={() => setDialog("new")} filter={() => setDialog("filter")} />
           )}
         </div>
       )}
+      {sorting.dialog}
       {dialog === "new" && owner && <EditorDialog blog={blog} dismiss={() => setDialog(null)} />}
       {dialog === "filter" && (
         <FolderDialog title="Filter entries" busy={false} dismiss={() => setDialog(null)}>

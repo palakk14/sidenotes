@@ -235,7 +235,7 @@ main.book {
 .archive-options summary { display:grid; place-items:center; width:44px; height:44px; list-style:none; cursor:pointer; background:#ffe9ee; border:1px solid #d8a1ad; border-radius:50%; color:#781337; font:bold 16px Arial,sans-serif; letter-spacing:1px; }
 .archive-options summary::-webkit-details-marker { display:none; }
 .archive-options summary:hover,.archive-options[open] summary { background:#ffd1df; border-color:#b7647f; }
-.archive-options > div { position:absolute; right:0; top:calc(100% + 8px); z-index:4; width:max-content; padding:5px; border:1px solid #bd7790; border-radius:14px; background:#fff8ee; box-shadow:2px 3px #61304133; }
+.archive-options > div { max-height:38dvh; overflow-y:auto; position:absolute; right:0; top:calc(100% + 8px); z-index:4; width:max-content; padding:5px; border:1px solid #bd7790; border-radius:14px; background:#fff8ee; box-shadow:2px 3px #61304133; }
 .archive-options button { display:block; width:100%; padding:0 1rem; min-height:42px; text-align:left; white-space:nowrap; border-radius:9px; font:bold .9rem Arial,sans-serif; }
 .archive-options button:hover,.archive-options button:focus-visible { background:#ffe9ee; }
 .archive-actions:has([data-open="true"]) { flex:auto; }
@@ -380,3 +380,4 @@ main.book {
 .select-card input { accent-color:#91143f; flex:none; width:17px; height:17px; }
 .select-card:has(:checked) { outline:2px dashed #91143f; outline-offset:3px; }
 .select-card small { display:block; }
+.folder-dialog .sort-form { display:grid; gap:1rem; justify-items:center; min-width:0; }

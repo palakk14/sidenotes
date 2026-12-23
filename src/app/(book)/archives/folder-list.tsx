@@ -1,5 +1,6 @@
 "use client";
 
+import { matches, useSorting } from "../sorting";
 import { TrashIcon, TrashItemIcon } from "./trash-icons";
 import { readClipboard, storeClipboard, type Clipboard } from "./clipboard";
 import { clearTrash } from "./clear-trash";
@@ -51,6 +52,7 @@ export function FolderList({ folder, trashFrom }: { folder?: string; trashFrom?:
   const [clipboard, setClipboard] = useState(readClipboard);
   const [selection, setSelection] = useState<string[] | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const sorting = useSorting("archives");
   const [query, setQuery] = useState("");
   const options = useRef<HTMLDetailsElement>(null);
   function closeOptions() {
@@ -127,8 +129,8 @@ export function FolderList({ folder, trashFrom }: { folder?: string; trashFrom?:
     id = parent.parent_id;
   }
   const items: (Item | { name: string })[] = archive.topLevel ?? nodes.filter(item => item.parent_id === current?.id);
-  const results = items.filter(item => item.name.toLowerCase().includes(query.trim().toLowerCase()))
-    .sort((a,b) => a.name.localeCompare(b.name));
+  const term = query.trim().toLowerCase();
+  const results = items.filter(item => matches(item, term)).sort(sorting.compare);
 
   const paths = new Map<string, string>();
   if (moving || restoring) {
@@ -457,6 +459,7 @@ export function FolderList({ folder, trashFrom }: { folder?: string; trashFrom?:
 
   return (
     <div className="archive-view">
+      {sorting.dialog}
       <div className="crumbs" role="navigation" aria-label="Archive path">
         {parents.length ? parents.map(parent => (
           <Link data-folder-id={parent.id} {...dropTarget(parent.id)} key={parent.id} href={parent === root ? "/archives" : `/archives/${parent.id}`}>{parent.name} ›</Link>
@@ -476,6 +479,9 @@ export function FolderList({ folder, trashFrom }: { folder?: string; trashFrom?:
               <button type="button" onClick={toggleView}>
                 {list ? "Grid" : "List"} view
               </button>
+              <button type="button" aria-haspopup="dialog" onClick={() => {
+                closeOptions(); sorting.show();
+              }}>Sort by</button>
               {archive.owner && !mode && !selection && !!items.length && (
                 <button type="button" disabled={busy} onClick={() => { closeOptions(); setMessage(""); setSelection([]); }}>Select items</button>
               )}
