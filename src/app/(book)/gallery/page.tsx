@@ -28,9 +28,13 @@ export default async function GalleryPage({ searchParams }: PageProps<"/gallery"
   const items: GalleryItem[] = [];
   let unavailable = false;
   for (let start = 0; ; start += 250) {
-    const query = owner ? db.from("media").select("id,mime_type,original_name,visibility")
-      : db.rpc("gallery_media", {}, { get: true });
-    const { data, error } = await query.order("created_at", { ascending: false }).order("id").range(start, start + 249);
+    async function load(captions: boolean) {
+      const query = owner ? db.from("media").select(captions ? "id,mime_type,original_name,visibility,caption" : "id,mime_type,original_name,visibility")
+        : db.rpc(captions ? "gallery_prints" : "gallery_media", {}, { get: true });
+      return query.order("created_at", { ascending: false }).order("id").range(start, start + 249);
+    }
+    const result = await load(true);
+    const { data, error } = ["42703", "PGRST202"].includes(result.error?.code ?? "") ? await load(false) : result;
     if (error) { unavailable = true; break; }
     items.push(...data);
     if (data.length < 250) break;

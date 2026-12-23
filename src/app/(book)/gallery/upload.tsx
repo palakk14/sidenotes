@@ -6,8 +6,10 @@ import { maxBytes, mediaTypes, type Media } from "@/lib/media";
 import { FolderDialog } from "../controls";
 import { useRouter } from "next/navigation";
 
-export function UploadDialog({ dismiss }: { dismiss: () => void }) {
+export function UploadDialog({ dismiss, onUpload }: { dismiss: () => void; onUpload?: (file: Media) => void }) {
   const router = useRouter();
+  const [photo, setPhoto] = useState<string>();
+  useEffect(() => () => { if (photo) URL.revokeObjectURL(photo); }, [photo]);
   const [recent, setRecent] = useState<Media[]>([]);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
@@ -26,8 +28,11 @@ export function UploadDialog({ dismiss }: { dismiss: () => void }) {
 
   async function upload(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    event.stopPropagation();
     const form = event.currentTarget;
-    const file = new FormData(form).get("file");
+    const fields = new FormData(form);
+    const file = fields.get("file");
+    const caption = String(fields.get("caption") ?? "").trim();
     setMessage("");
     setError("");
     if (!(file instanceof File) || !file.size || !mediaTypes.includes(file.type)) return setError("Choose a supported file.");
@@ -35,13 +40,15 @@ export function UploadDialog({ dismiss }: { dismiss: () => void }) {
     setBusy(true);
     try {
       const response = await fetch("/api/media", {
-        method: "POST", body: file, headers: { "X-File-Name": encodeURIComponent(file.name) },
+        method: "POST", body: file, headers: { "X-File-Name": encodeURIComponent(file.name), "X-Caption": encodeURIComponent(caption) },
       });
       const result = await response.json();
       if (!response.ok) return setError(result.error);
+      if (onUpload) { onUpload(result); return; }
       setRecent(items => [result, ...items].slice(0, 5));
       setMessage("Saved privately.");
       form.reset();
+      setPhoto(undefined);
       router.refresh();
     } catch {
       setError("Couldn’t confirm the upload. Check recent uploads before retrying.");
@@ -54,8 +61,13 @@ export function UploadDialog({ dismiss }: { dismiss: () => void }) {
     <form className="media-upload" onSubmit={upload}>
       <p>New uploads are private. Right-click a file in Gallery to change its visibility.</p>
       <label>JPEG, PNG or WebP up to 10 MiB<br />MP3, WAV, MP4 or WebM up to 25 MiB
-        <input type="file" name="file" required accept={mediaTypes.join(",")} disabled={busy} />
+        <input type="file" name="file" required accept={mediaTypes.join(",")} disabled={busy}
+          onChange={event => {
+            const file = event.target.files?.[0];
+            setPhoto(file?.type.startsWith("image/") ? URL.createObjectURL(file) : undefined);
+          }} />
       </label>
+      <CaptionField photo={photo} busy={busy} />
       <button className="paper-button" disabled={busy}>{busy ? "Uploading…" : "Upload"}</button>
       {message && <span role="status">{message}</span>}
       {error && <span role="alert">{error}</span>}
@@ -69,4 +81,17 @@ export function UploadDialog({ dismiss }: { dismiss: () => void }) {
       </a>)}
     </form>
   </FolderDialog>;
+}
+
+export function CaptionField({ photo, initial = "", busy }: {
+  photo?: string; initial?: string; busy: boolean;
+}) {
+  return <label className="caption-field">
+    Caption (optional)
+    <span className={photo ? "caption-print" : ""}>
+      {photo && <Image unoptimized src={photo} alt="Photo preview" width={320} height={240} />}
+      <input name="caption" maxLength={80} defaultValue={initial} disabled={busy}
+        placeholder="Write a little note…" />
+    </span>
+  </label>;
 }

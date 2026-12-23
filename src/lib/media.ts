@@ -4,6 +4,7 @@ export function maxBytes(type: string) {
 }
 export type Media = { id: string; original_name: string; mime_type: string; size_bytes: number };
 export type GalleryItem = Pick<Media, "id" | "mime_type"> & {
+  caption?: string;
   original_name?: string;
   visibility?: "public" | "private";
 };

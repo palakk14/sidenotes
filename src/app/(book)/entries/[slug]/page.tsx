@@ -1,4 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
+import { Attachments } from "../../media-picker";
 import { EntryPreview } from "../../entry-preview";
 import { EntryEditor, type Draft } from "../../entry-editor";
 import Link from "next/link";
@@ -25,9 +26,11 @@ export default async function Entry({ params }: PageProps<"/entries/[slug]">) {
       .eq("node_id", entry.id).single();
     if (error) throw new Error("Couldn’t load this draft.");
     const tags = data.draft_metadata.tags;
-    draft = { ...entry, version: data.updated_at, body: data.draft_content.text ?? entry.body, draftDate: data.draft_metadata.date ?? data.entry_date,
+    draft = { ...entry, media: data.draft_metadata.media ?? [], version: data.updated_at, body: data.draft_content.text ?? entry.body, draftDate: data.draft_metadata.date ?? data.entry_date,
       tags: Array.isArray(tags) ? tags.filter(tag => typeof tag === "string") : [], editor: data.editor_type };
   }
+  const client = await createClient(true);
+  const attachments = await client.rpc("entry_attachments", { target: entry.id }, { get: true });
   const detail = <div className="entry-detail">
     <div className="entry-meta">
       <small>{draft ? new Date(draft.draftDate).toLocaleDateString("en-GB", {
@@ -41,6 +44,7 @@ export default async function Entry({ params }: PageProps<"/entries/[slug]">) {
       <EntryPreview entry={draft} />
     </div>}
     <p className="entry-text">{entry.body}</p>
+    <Attachments ids={(attachments.data ?? []).map((item: { id: string }) => item.id)} />
     {draft && draft.tags.length > 0 && <div className="entry-tags">{draft.tags.map(tag => <span key={tag}>#{tag}</span>)}</div>}
     <div className="book-links">
       <Link href="/archives">My Archives</Link>

@@ -1,5 +1,7 @@
 "use client";
 
+import { Attachments } from "./media-picker";
+
 import { useState } from "react";
 import { FolderDialog } from "./controls";
 import { publishDraft } from "./draft-action";
@@ -43,6 +45,7 @@ export function EntryPreview({ entry }: { entry: Draft }) {
         <small>{date} · {entry.blog ? "Blog" : "Diary"}</small>
         <h1>{entry.title}</h1>
         <p className="entry-text">{entry.body}</p>
+        <Attachments ids={entry.media} />
       </article>
       <p className="publish-note">{hidden
         ? entry.hidden_parent ? "A private folder keeps this entry hidden from visitors." : "Only you will see this private entry."

@@ -15,12 +15,17 @@ export async function saveDraft(form: FormData) {
   const tags = [...new Set([...form.getAll("selectedTag").map(String), ...customTags]
     .map(tag => tag.trim()).filter(Boolean))];
   const db = await createClient();
-  const { data, error } = await db.rpc("save_entry_draft", {
+  const media = [...new Set(form.getAll("media").map(String))];
+  const changed = form.has("mediaChanged");
+  const { data, error } = await db.rpc(changed ? "save_draft_with_media" : "save_entry_draft", {
+    ...(changed && { p_media: media }),
     p_id: form.get("id"), p_parent: form.get("parent"), p_title: title,
     p_text: String(form.get("text") ?? ""), p_date: form.get("date"),
     p_tags: tags, p_visibility: form.get("visibility"),
     p_editor: form.get("editor") ?? "standard", p_blog: form.get("blog") === "on",
   });
+  if (error?.code === "23503") return { error: "An attachment is unavailable. Remove it and try again." };
+  if (changed && error?.code === "PGRST202") return { error: "Run the entry media migration before attaching files." };
   if (error || !data) return { error: error?.code === "PGRST202"
     ? "Draft saving needs the entry drafts SQL update."
     : "Couldn’t save this draft. Check your folder and try again." };
@@ -71,7 +76,7 @@ export async function entryOptions(id: string, action: string) {
     .eq("node_id", id).single();
   if (error || !data) throw new Error("Entry unavailable.");
   const tags = data.draft_metadata.tags;
-  const draft = { ...entry, version: data.updated_at, editor: data.editor_type,
+  const draft = { ...entry, media: data.draft_metadata.media ?? [], version: data.updated_at, editor: data.editor_type,
     draftDate: data.draft_metadata.date ?? data.entry_date,
     tags: Array.isArray(tags) ? tags.filter(tag => typeof tag === "string") : [] };
   if (action !== "move" && action !== "copy") return { draft, folders: [], currentParent: "" };

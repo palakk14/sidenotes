@@ -5,10 +5,11 @@ import { useEffect, useState, type FormEvent } from "react";
 import type { Entry } from "@/lib/supabase/entries";
 import { FolderDialog } from "./controls";
 import { saveDraft } from "./draft-action";
+import { MediaPicker } from "./media-picker";
 import { Button } from "./ui";
 
 type Folder = { id: string; name: string; parentId: string | null; path: string; privatePath: boolean };
-export type Draft = Entry & { version: string; tags: string[]; draftDate: string; editor: string };
+export type Draft = Entry & { media: string[]; version: string; tags: string[]; draftDate: string; editor: string };
 
 export function EntryEditor({ entry }: { entry: Draft }) {
   const [open, setOpen] = useState(false);
@@ -87,6 +88,7 @@ export function EditorDialog({ entry, blog = false, dismiss, onSave }: {
           {blog && <input type="hidden" name="blog" value="on" />}
         </>}
         <label>Content<textarea name="text" rows={5} defaultValue={entry?.body} placeholder="Start writing…" /></label>
+        <MediaPicker initial={entry?.media ?? []} />
         <label>Entry date<input type="date" required name="date" defaultValue={entry?.draftDate ?? new Date().toLocaleDateString("sv-SE")} /></label>
         <label>Tags
           <select value="" onChange={event => {

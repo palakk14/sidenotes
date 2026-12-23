@@ -17,7 +17,11 @@ export async function GET(request: Request) {
   const id = params.get("id");
   if (id === null) {
     if (!owner) return fail("Owner sign-in required.", 401);
-    const { data, error } = await db.from("media").select(fields).order("created_at", { ascending: false }).limit(5);
+    const page = Number(params.get("page") ?? 0);
+    if (!Number.isSafeInteger(page) || page < 0 || page > 100000) return fail("Invalid page.", 400);
+    const size = params.has("page") ? 48 : 5;
+    const { data, error } = await db.from("media").select(fields + ",visibility")
+      .order("created_at", { ascending: false }).order("id").range(page * size, (page + 1) * size - 1);
     if (error) return fail("Couldn’t load recent uploads.", 503);
     return Response.json(data, { headers });
   }
@@ -54,6 +58,11 @@ export async function POST(request: Request) {
   if (!Number.isSafeInteger(size) || size < 1) return fail("Choose a non-empty file.", 400);
   if (size > maxBytes(type)) return fail("This file exceeds the size limit.", 413);
   let name: string;
+  let caption: string;
+  try {
+    caption = decodeURIComponent(request.headers.get("x-caption") ?? "").trim();
+  } catch { return fail("Invalid caption.", 400); }
+  if (caption.length > 80) return fail("Use up to 80 characters for the caption.", 400);
   try {
     name = decodeURIComponent(request.headers.get("x-file-name") ?? "").trim();
   } catch { return fail("Invalid filename.", 400); }
@@ -77,7 +86,7 @@ export async function POST(request: Request) {
     await put(storage_key, bytes, type);
     if (image && thumbnail_key) await put(thumbnail_key, image.thumbnail, "image/webp");
     const { data, error } = await db.from("media").insert({
-      id, original_name: name, storage_key, thumbnail_key, mime_type: type,
+      id, ...(caption && { caption }), original_name: name, storage_key, thumbnail_key, mime_type: type,
       size_bytes: size, width: image?.width, height: image?.height,
     }).select(fields).single();
     if (error) throw error;
@@ -92,8 +101,15 @@ export async function PATCH(request: Request) {
   const db = await createClient();
   if (!await getOwner(db)) return fail("Owner sign-in required.", 401);
   const body = await request.json().catch(() => null);
-  if (typeof body?.id !== "string" || !uuid.test(body.id) ||
-      !["private", "public"].includes(body.visibility)) return fail("Invalid visibility.", 400);
+  if (typeof body?.id !== "string" || !uuid.test(body.id)) return fail("Invalid media ID.", 400);
+  if ("caption" in body) {
+    if (typeof body.caption !== "string" || body.caption.length > 80) return fail("Use up to 80 characters.", 400);
+    const result = await db.from("media").update({ caption: body.caption.trim() })
+      .eq("id", body.id).select("id").maybeSingle();
+    if (result.error || !result.data) return fail("Couldn’t save the caption. Check the captions migration.", 503);
+    return Response.json({ id: body.id }, { headers });
+  }
+  if (!["private", "public"].includes(body.visibility)) return fail("Invalid visibility.", 400);
   const { id, visibility } = body;
   const { data, error } = await db.from("media").select("mime_type,visibility").eq("id", id).maybeSingle();
   if (error) return fail("Check the media visibility migration.", 503);
@@ -117,4 +133,18 @@ export async function PATCH(request: Request) {
   const result = await db.from("media").update({ visibility }).eq("id", id).select("id").maybeSingle();
   if (result.error || !result.data) return fail("Couldn’t change visibility.", 503);
   return Response.json({ id, visibility }, { headers });
+}
+
+export async function DELETE(request: Request) {
+  const db = await createClient();
+  if (!await getOwner(db)) return fail("Owner sign-in required.", 401);
+  const id = new URL(request.url).searchParams.get("id");
+  if (!id || !uuid.test(id)) return fail("Invalid media ID.", 400);
+  // The foreign key prevents a concurrent draft save from losing its file.
+  const result = await db.rpc("remove_unused_media", { target: id });
+  if (result.error?.code === "PT409") return fail("Still attached to a draft, published entry or item in Trash. Detach it there first.", 409);
+  if (result.error) return fail("Couldn’t remove this file. Check the entry media migration.", 503);
+  const cleanup = await db.storage.from(bucket).remove(["original", "thumb.webp", "shared"].map(key => id + "/" + key));
+  if (cleanup.error) return fail("Removed from the library. Retry to finish clearing storage.", 503);
+  return Response.json({ removed: true }, { headers });
 }
