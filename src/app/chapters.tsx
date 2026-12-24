@@ -4,9 +4,9 @@ import { IdentityPrompt } from "./identity-prompt";
 import Link from "next/link";
 import { ArchivePreview } from "./archive-preview";
 import { readEntries, type Entry } from "@/lib/supabase/entries";
-import { photos } from "./content";
+import Image from "next/image";
 import { ScrollReveal } from "./scroll-reveal";
-import { Polaroid } from "./polaroid";
+
 import "./chapters.css";
 
 function Notes({ items }: { items: Entry[] }) {
@@ -22,9 +22,11 @@ function Notes({ items }: { items: Entry[] }) {
 
 export async function Chapters() {
   const db = await createClient(true);
-  const [{ entries, owner }, { data: profile }] = await Promise.all([
+  const [{ entries, owner }, { data: profile }, { data: selection }] = await Promise.all([
     readEntries(true), db.rpc("read_about", {}, { get: true }),
+    db.rpc("gallery_selection", { public_only: true }, { get: true }),
   ]);
+  const photos: { id: string; caption: string }[] = (selection ?? []).slice(0, 3);
   return (
     <ScrollReveal>
       <About published={profile?.published} draft={owner ? profile?.draft : undefined}
@@ -52,9 +54,14 @@ export async function Chapters() {
       <section id="gallery">
         <small>05 / Camera roll</small>
         <h2>Gallery</h2>
-        <div className="album">
-          {photos.map(photo => <div key={photo.name}><Polaroid {...photo} /></div>)}
-        </div>
+        {photos.length ? <div className="album">
+          {photos.map(photo => <div key={photo.id}>
+            <figure className="chapter-print">
+              <Image unoptimized width={360} height={360} src={`/api/media?id=${photo.id}&thumbnail`} alt={photo.caption || "Gallery photo"} />
+              <figcaption>{photo.caption}</figcaption>
+            </figure>
+          </div>)}
+        </div> : <p>More moments coming soon ♡</p>}
         <Link href="/gallery">Open gallery →</Link>
       </section>
       <footer>

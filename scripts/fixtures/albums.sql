@@ -8,6 +8,14 @@ begin
   insert into public.media(id,original_name,storage_key,thumbnail_key,mime_type,size_bytes,width,height,visibility)
     select x,'photo.jpg',x||'/original',x||'/thumb.webp','image/jpeg',1024,30,30,
       case when x=a then 'public' else 'private' end from unnest(array[a,b]) x;
+  assert public.gallery_selection()='[]'::jsonb;
+  perform public.set_gallery_selection(array[b,a], '{}');
+  assert public.gallery_selection()#>>'{0,id}'=b::text;
+  assert jsonb_array_length(public.gallery_selection(true))=1;
+  begin perform public.set_gallery_selection('{}','{}'); assert false;
+  exception when sqlstate 'PT409' then null; end;
+  begin perform public.set_gallery_selection(array[a,a],array[b,a]); assert false;
+  exception when sqlstate 'PT400' then null; end;
   payload:=jsonb_build_object('operation','save','name','Trip','photos',array[a,b],'cover',b,'position',1,'visibility','public');
   album:=public.edit_gallery_album(payload);
   perform public.edit_gallery_album(payload || '{"name":"Secret","visibility":"private","photos":[],"cover":null}');
@@ -23,6 +31,9 @@ end $$;
 set local request.jwt.claim.sub='';
 set local role anon;
 do $$ begin
+  assert jsonb_array_length(public.gallery_selection())=1;
+  assert public.gallery_selection()#>>'{0,id}'=current_setting('test.visible');
+  assert not has_function_privilege('anon','public.set_gallery_selection(uuid[],uuid[])','execute');
   assert jsonb_array_length(public.gallery_albums())=1;
   assert jsonb_array_length(public.gallery_albums()#>'{0,photos}')=1;
   assert public.gallery_albums()#>>'{0,cover}'=current_setting('test.visible');

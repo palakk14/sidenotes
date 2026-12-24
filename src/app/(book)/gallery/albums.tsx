@@ -11,11 +11,12 @@ function Thumb({ id }: { id: string }) {
   return <Image unoptimized width={72} height={72} src={`/api/media?id=${id}&thumbnail`} alt="" />;
 }
 
-export function AlbumStrip({ albums, current, select, edit }: {
-  albums: Album[]; current?: Album; select: (id?: string) => void; edit?: (album: Album) => void;
+export function AlbumStrip({ all, albums, current, select, edit }: {
+  all: boolean; albums: Album[]; current?: Album; select: (id?: string) => void; edit?: (album: Album) => void;
 }) {
   return <div className="album-strip" role="group" aria-label="Gallery albums">
-    <button aria-pressed={!current} onClick={() => select()}>All media</button>
+    <button aria-pressed={!current && !all} onClick={() => select()}>Gallery</button>
+    {edit && <button aria-pressed={all} onClick={() => select("all")}>All media</button>}
     {albums.map(album => <button key={album.id} aria-pressed={album.id === current?.id}
       onClick={() => select(album.id)} onContextMenu={event => {
         if (edit) { event.preventDefault(); edit(album); }

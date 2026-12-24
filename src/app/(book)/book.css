@@ -584,3 +584,18 @@ main.book {
 .album-choices .private-lock { background:white; border-radius:3px; }
 .album-buttons { display:flex; align-items:center; justify-content:flex-end; flex-wrap:wrap; gap:1rem; }
 .album-buttons .paper-button { width:auto; }
+
+.gallery-viewer[open] {
+  position:fixed; inset:0; margin:0; width:100%; height:100dvh; max-width:none; max-height:none;
+  display:grid; grid-template-rows:minmax(0,1fr) auto; padding:4rem 4vw 1rem;
+  border:0; background:transparent; color:#fff6ed;
+}
+.gallery-viewer::backdrop { background:#1c0c17ef; backdrop-filter:blur(8px); }
+.gallery-viewer button { width:44px; height:44px; flex:none; color:inherit; background:#ffffff18; border:1px solid #ffdae577; border-radius:50%; cursor:pointer; font:1.6rem Arial,sans-serif; }
+.gallery-viewer button:hover { background:#94214c; }
+.viewer-close { position:absolute; right:1rem; top:.6rem; }
+.viewer-stage { display:grid; place-items:center; grid-template:100% / 100%; min-height:0; }
+.viewer-stage img { width:auto; height:auto; max-width:100%; max-height:100%; box-shadow:0 6px 24px #0005; }
+.viewer-controls { display:flex; justify-content:center; align-items:center; gap:1rem; padding-top:1rem; text-align:center; font:1.25rem "Bradley Hand",cursive; }
+.viewer-controls div { width:min(60vw,32rem); overflow-wrap:anywhere; }
+.viewer-controls span { display:block; color:#ffc4db; font:.85rem Arial,sans-serif; margin-top:.4rem; }

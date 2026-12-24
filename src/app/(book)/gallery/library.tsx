@@ -1,10 +1,12 @@
 "use client";
 
 import { AlbumStrip, AlbumEditor } from "./albums";
-import type { Album } from "./album-action";
+import { Library } from "../media-picker";
+import { PhotoViewer } from "./photo-viewer";
+import { saveSelection, type Album } from "./album-action";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import type { GalleryItem } from "@/lib/media";
 import { showFolderMenu } from "../archives/touch-drag";
 import { FolderDialog } from "../controls";
@@ -16,16 +18,18 @@ function kind(item: GalleryItem) {
   return item.mime_type.startsWith("image/") ? "Photo" : item.mime_type.startsWith("audio/") ? "Audio" : "Video";
 }
 
-export function Gallery({ albums, items, owner, count, children, unavailable }: {
+export function Gallery({ albums, items, owner, selection, unavailable }: {
   albums: Album[];
-  items: GalleryItem[]; owner: boolean; count: number; children: ReactNode; unavailable: boolean;
+  items: GalleryItem[]; owner: boolean; selection: string[]; unavailable: boolean;
 }) {
   const router = useRouter();
   const [albumId, selectAlbum] = useState<string>();
   const [editingAlbum, editAlbum] = useState<Album | "new">();
   const current = albums.find(album => album.id === albumId);
   const byId = new Map(items.map(item => [item.id, item]));
-  const visible = current ? current.photos.flatMap(id => byId.get(id) ?? []) : items;
+  const [curating, curate] = useState(false);
+  const all = owner && albumId === "all";
+  const visible = all ? items : (current?.photos ?? selection).flatMap(id => byId.get(id) ?? []);
   const [list, setList] = useState(false);
   const [upload, setUpload] = useState(false);
   const [editing, edit] = useState<GalleryItem>();
@@ -64,20 +68,33 @@ export function Gallery({ albums, items, owner, count, children, unavailable }: 
   }
 
   return <>
-    <small>{current ? current.name : "Camera roll"} · {current ? visible.length : count + items.length} items</small>
+    <small>{current?.name ?? (all ? "All media" : "Camera roll")} · {visible.length} items</small>
     <h1>Gallery</h1>
     {owner && <div className="paper-tools">
-      <SectionOptions section="gallery" owner create={() => setUpload(true)}
+      <SectionOptions section="gallery" owner create={() => { selectAlbum("all"); setUpload(true); }}
+        curate={() => { setError(""); curate(true); }}
         newAlbum={() => editAlbum("new")} editAlbum={current ? () => editAlbum(current) : undefined}
         view={{ list, toggle: () => setList(!list) }} />
     </div>}
-    {unavailable && owner && <p role="alert">Couldn’t load uploads. <button onClick={() => router.refresh()}>Retry</button></p>}
-    {!!albums.length && <AlbumStrip albums={albums} current={current} select={selectAlbum} edit={owner ? editAlbum : undefined} />}
+    {unavailable && <p role="alert">Couldn’t load uploads. <button onClick={() => router.refresh()}>Retry</button></p>}
+    {(owner || !!albums.length) && <AlbumStrip all={all} albums={albums} current={current} select={selectAlbum} edit={owner ? editAlbum : undefined} />}
     {editingAlbum && owner && <AlbumEditor albums={albums} items={items}
       album={editingAlbum === "new" ? undefined : editingAlbum} close={id => {
         editAlbum(undefined);
         if (id !== undefined) selectAlbum(id || undefined);
       }} />}
+    {owner && curating && <Library curating ids={selection} busy={busy} error={error}
+      dismiss={() => curate(false)} apply={async photos => {
+        setBusy(true); setError("");
+        try {
+          const message = await saveSelection(photos, selection);
+          if (message) return setError(message);
+          curate(false); selectAlbum(undefined); router.refresh();
+        } catch { setError("Couldn’t confirm the change. Reload to check your selection."); }
+        finally { setBusy(false); }
+      }} />}
+    {!unavailable && !current && !visible.length && <p>{all ? "No uploads yet." : owner
+      ? "Use Choose photos in the Gallery menu to start your collection." : "No photos here yet."}</p>}
     {current && !visible.length && <p>No photos in this album yet.</p>}
     {upload && <UploadDialog dismiss={() => setUpload(false)} />}
     <div className={list ? "media-list" : "photo-grid"}>
@@ -118,7 +135,6 @@ export function Gallery({ albums, items, owner, count, children, unavailable }: 
           </div>}
         </div>;
       })}
-      {!current && children}
     </div>
     {removing && <FolderDialog title="Remove media" busy={busy} dismiss={() => remove(undefined)}>
       <div className="media-upload">
@@ -147,16 +163,16 @@ export function Gallery({ albums, items, owner, count, children, unavailable }: 
           <option value="private">Private · Only me</option>
           <option value="public">Public · Everyone</option>
         </select>
-        <p>Public files appear in Gallery and can be downloaded by anyone.</p>
+        <p>Anyone can download public files. Only selected photos appear in the Gallery or public albums.</p>
         {error && <p role="alert">{error}</p>}
         <button className="paper-button" disabled={busy}>{busy ? "Saving…" : "Save"}</button>
       </form>
     </FolderDialog>}
-    {preview && <FolderDialog title={kind(preview)} busy={false} dismiss={() => open(undefined)}>
+    {preview && kind(preview) === "Photo" && <PhotoViewer photos={visible.filter(item => kind(item) === "Photo")}
+      id={preview.id} dismiss={() => open(undefined)} />}
+    {preview && kind(preview) !== "Photo" && <FolderDialog title={kind(preview)} busy={false} dismiss={() => open(undefined)}>
       <div className="media-preview">
-        {kind(preview) === "Photo" ?
-          <Image unoptimized src={`/api/media?id=${preview.id}`} alt={preview.original_name ?? "Gallery photo"} width={1000} height={1000} /> :
-          kind(preview) === "Video" ? <video controls playsInline src={`/api/media?id=${preview.id}`} /> :
+        {kind(preview) === "Video" ? <video controls playsInline src={`/api/media?id=${preview.id}`} /> :
           <audio controls src={`/api/media?id=${preview.id}`} />}
         {preview.caption && <p>{preview.caption}</p>}
       </div>

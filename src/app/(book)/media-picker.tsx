@@ -30,7 +30,8 @@ export function MediaPicker({ initial, onEdit }: { initial: string[]; onEdit: ()
   </div>;
 }
 
-export function Library({ ids, dismiss, apply, singlePhoto = false }: {
+export function Library({ ids, dismiss, apply, curating, busy = false, error, singlePhoto = false }: {
+  curating?: boolean; busy?: boolean; error?: string;
   singlePhoto?: boolean;
   ids: string[]; dismiss: () => void; apply: (ids: string[], files: FileItem[]) => void;
 }) {
@@ -56,17 +57,18 @@ export function Library({ ids, dismiss, apply, singlePhoto = false }: {
     load().catch(() => { if (!controller.signal.aborted) setStatus("Couldn’t load media."); });
     return () => controller.abort();
   }, [retry]);
-  const results = files.filter(file => (!singlePhoto || file.mime_type.startsWith("image/")) && file.original_name.toLowerCase().includes(search.trim().toLowerCase()));
-  return <FolderDialog title={singlePhoto ? "Choose a photo" : "Media library"} busy={false} dismiss={dismiss}>
+  const results = files.filter(file => (!(singlePhoto || curating) || file.mime_type.startsWith("image/")) && file.original_name.toLowerCase().includes(search.trim().toLowerCase()));
+  return <FolderDialog title={curating ? "Choose gallery photos" : singlePhoto ? "Choose a photo" : "Media library"} busy={busy} dismiss={dismiss}>
     <div className="library-picker">
       <input type="search" placeholder="Search files" aria-label="Search files" value={search}
         onKeyDown={event => { if (event.key === "Enter") event.preventDefault(); }}
         onChange={event => setSearch(event.target.value)} />
-      <p>Private files stay hidden from visitors, even in public entries.</p>
+      <p>{curating ? "Photos appear in selection order. Only public photos are visible to visitors." : "Private files stay hidden from visitors, even in public entries."}</p>
+      {error && <p role="alert">{error}</p>}
       {status ? <p>{status} {status !== "Loading…" && <button type="button" onClick={() => setRetry(retry + 1)}>Retry</button>}</p>
         : !results.length && <p>{files.length ? "No matching files." : "Upload your first file."}</p>}
       <div className="library-files">
-        {results.map(file => <button type="button" key={file.id} aria-pressed={chosen.includes(file.id)}
+        {results.map(file => <button type="button" key={file.id} disabled={busy} aria-pressed={chosen.includes(file.id)}
           onClick={() => choose(chosen.includes(file.id) ? chosen.filter(id => id !== file.id) : singlePhoto ? [file.id] : [...chosen, file.id])}>
           {file.mime_type.startsWith("image/") ?
             <Image unoptimized width={100} height={100} src={`/api/media?id=${file.id}&thumbnail`} alt="" /> :
@@ -75,10 +77,10 @@ export function Library({ ids, dismiss, apply, singlePhoto = false }: {
           {file.visibility === "private" && <PrivateLock />}
         </button>)}
       </div>
-      <div><button type="button" disabled={!!status} onClick={() => setUpload(true)}>Upload media</button>
-        <button type="button" className="paper-button" onClick={() => apply(chosen, files)}>Done ({chosen.length})</button></div>
+      <div><button type="button" disabled={busy || !!status} onClick={() => setUpload(true)}>Upload media</button>
+        <button type="button" className="paper-button" disabled={busy || (!!curating && !!status)} onClick={() => apply(chosen, files)}>{curating ? "Save selection" : "Done"} ({chosen.length})</button></div>
     </div>
-    {upload && <UploadDialog photosOnly={singlePhoto} dismiss={() => setUpload(false)} onUpload={file => {
+    {upload && <UploadDialog photosOnly={singlePhoto || curating} dismiss={() => setUpload(false)} onUpload={file => {
       setFiles([{ ...file, visibility: "private" }, ...files]); choose(singlePhoto ? [file.id] : [...chosen, file.id]); setSearch(""); setUpload(false);
     }} />}
   </FolderDialog>;

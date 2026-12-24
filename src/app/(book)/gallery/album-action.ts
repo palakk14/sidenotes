@@ -22,3 +22,14 @@ export async function editAlbum(change: Omit<Album, "id"> & {
   revalidatePath("/gallery");
   return { id: String(data) };
 }
+
+export async function saveSelection(photos: string[], expected: string[]) {
+  const db = await createClient();
+  if (!await getOwner(db)) return "Sign in again to edit the Gallery.";
+  const { error } = await db.rpc("set_gallery_selection", { photos, expected });
+  if (error?.code === "PT409") return "Gallery changed in another tab. Reload before editing.";
+  if (error?.code === "PGRST202") return "Run the gallery selection SQL update first.";
+  if (error) return "Couldn’t save these photos. Please try again.";
+  revalidatePath("/gallery");
+  revalidatePath("/");
+}
