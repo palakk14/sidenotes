@@ -3,9 +3,11 @@
 import { useRef } from "react";
 import { useRouter } from "next/navigation";
 
-export function SectionOptions({ section, owner, create, filter, sort, view }: {
+export function SectionOptions({ section, owner, create, filter, sort, view, newAlbum, editAlbum }: {
   section: "entries" | "blogs" | "gallery";
   owner: boolean;
+  newAlbum?: () => void;
+  editAlbum?: () => void;
   create?: () => void;
   view?: { list: boolean; toggle: () => void };
   sort?: () => void;
@@ -29,6 +31,8 @@ export function SectionOptions({ section, owner, create, filter, sort, view }: {
         {owner && create && <button type="button" aria-haspopup="dialog" onClick={() => {
           closeMenu(); create();
         }}>{section === "gallery" ? "Upload media" : section === "blogs" ? "New blog post" : "New entry"}</button>}
+        {newAlbum && <button type="button" aria-haspopup="dialog" onClick={() => { closeMenu(); newAlbum(); }}>New album</button>}
+        {editAlbum && <button type="button" aria-haspopup="dialog" onClick={() => { closeMenu(); editAlbum(); }}>Edit album</button>}
         {view && <button type="button" onClick={() => {
           closeMenu(); view.toggle();
         }}>{view.list ? "Grid" : "List"} view</button>}

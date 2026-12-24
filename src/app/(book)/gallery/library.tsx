@@ -1,5 +1,7 @@
 "use client";
 
+import { AlbumStrip, AlbumEditor } from "./albums";
+import type { Album } from "./album-action";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
@@ -14,10 +16,16 @@ function kind(item: GalleryItem) {
   return item.mime_type.startsWith("image/") ? "Photo" : item.mime_type.startsWith("audio/") ? "Audio" : "Video";
 }
 
-export function Gallery({ items, owner, count, children, unavailable }: {
+export function Gallery({ albums, items, owner, count, children, unavailable }: {
+  albums: Album[];
   items: GalleryItem[]; owner: boolean; count: number; children: ReactNode; unavailable: boolean;
 }) {
   const router = useRouter();
+  const [albumId, selectAlbum] = useState<string>();
+  const [editingAlbum, editAlbum] = useState<Album | "new">();
+  const current = albums.find(album => album.id === albumId);
+  const byId = new Map(items.map(item => [item.id, item]));
+  const visible = current ? current.photos.flatMap(id => byId.get(id) ?? []) : items;
   const [list, setList] = useState(false);
   const [upload, setUpload] = useState(false);
   const [editing, edit] = useState<GalleryItem>();
@@ -56,16 +64,24 @@ export function Gallery({ items, owner, count, children, unavailable }: {
   }
 
   return <>
-    <small>Camera roll · {count + items.length} items</small>
+    <small>{current ? current.name : "Camera roll"} · {current ? visible.length : count + items.length} items</small>
     <h1>Gallery</h1>
     {owner && <div className="paper-tools">
       <SectionOptions section="gallery" owner create={() => setUpload(true)}
+        newAlbum={() => editAlbum("new")} editAlbum={current ? () => editAlbum(current) : undefined}
         view={{ list, toggle: () => setList(!list) }} />
     </div>}
     {unavailable && owner && <p role="alert">Couldn’t load uploads. <button onClick={() => router.refresh()}>Retry</button></p>}
+    {!!albums.length && <AlbumStrip albums={albums} current={current} select={selectAlbum} edit={owner ? editAlbum : undefined} />}
+    {editingAlbum && owner && <AlbumEditor albums={albums} items={items}
+      album={editingAlbum === "new" ? undefined : editingAlbum} close={id => {
+        editAlbum(undefined);
+        if (id !== undefined) selectAlbum(id || undefined);
+      }} />}
+    {current && !visible.length && <p>No photos in this album yet.</p>}
     {upload && <UploadDialog dismiss={() => setUpload(false)} />}
     <div className={list ? "media-list" : "photo-grid"}>
-      {items.map(item => {
+      {visible.map(item => {
         const label = item.caption || item.original_name || kind(item);
         return <div className="media-card" key={item.id}
           onContextMenu={event => {
@@ -102,7 +118,7 @@ export function Gallery({ items, owner, count, children, unavailable }: {
           </div>}
         </div>;
       })}
-      {children}
+      {!current && children}
     </div>
     {removing && <FolderDialog title="Remove media" busy={busy} dismiss={() => remove(undefined)}>
       <div className="media-upload">

@@ -154,7 +154,7 @@ export async function DELETE(request: Request) {
   if (!id || !uuid.test(id)) return fail("Invalid media ID.", 400);
   // The foreign key prevents a concurrent draft save from losing its file.
   const result = await db.rpc("remove_unused_media", { target: id });
-  if (result.error?.code === "PT409") return fail("Still attached to About Me, a draft, published entry or item in Trash. Detach it there first.", 409);
+  if (result.error?.code === "PT409") return fail("Still attached to an album, About Me, a draft, published entry or item in Trash. Detach it there first.", 409);
   if (result.error) return fail("Couldn’t remove this file. Check the entry media migration.", 503);
   const cleanup = await db.storage.from(bucket).remove(["original", "thumb.webp", "shared"].map(key => id + "/" + key));
   if (cleanup.error) return fail("Removed from the library. Retry to finish clearing storage.", 503);

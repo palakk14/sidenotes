@@ -25,8 +25,9 @@ export default async function GalleryPage({ searchParams }: PageProps<"/gallery"
 
   const db = await createClient(true);
   const owner = Boolean(await getOwner(db));
+  const albums = await db.rpc("gallery_albums", {}, { get: true });
   const items: GalleryItem[] = [];
-  let unavailable = false;
+  let unavailable = !!albums.error && albums.error.code !== "PGRST202";
   for (let start = 0; ; start += 250) {
     async function load(captions: boolean) {
       const query = owner ? db.from("media").select(captions ? "id,mime_type,original_name,visibility,caption" : "id,mime_type,original_name,visibility")
@@ -40,7 +41,7 @@ export default async function GalleryPage({ searchParams }: PageProps<"/gallery"
     if (data.length < 250) break;
   }
   return (
-    <Gallery items={items} owner={owner} count={photos.length} unavailable={unavailable}>
+    <Gallery albums={albums.data ?? []} items={items} owner={owner} count={photos.length} unavailable={unavailable}>
         {photos.map(item => (
           <Link
             key={item.name}
