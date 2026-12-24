@@ -189,7 +189,7 @@ export function EditorDialog({ entry, blog = false, dismiss, onSave }: {
           {blog && <input type="hidden" name="blog" value="on" />}
         </>}
         {!entry && (created || busy) && <input type="hidden" name="editor" value={format} />}
-        <RichEditor onEdit={changed} status={error || status} expanded={expanded} toggle={() => setExpanded(!expanded)} initial={content} text={entry?.body ?? ""} plain={format === "scrapbook"} />
+        <RichEditor blog={entry?.blog ?? blog} onEdit={changed} status={error || status} expanded={expanded} toggle={() => setExpanded(!expanded)} initial={content} text={entry?.body ?? ""} plain={format === "scrapbook"} />
         {format === "scrapbook" && <MediaPicker onEdit={changed} initial={entry?.media ?? []} />}
         <label>Entry date<input type="date" required name="date" defaultValue={entry?.draftDate ?? new Date().toLocaleDateString("sv-SE")} /></label>
         <label>Tags

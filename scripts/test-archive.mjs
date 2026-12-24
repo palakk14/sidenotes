@@ -19,6 +19,7 @@ try {
   await db.exec(await readFile(new URL("./fixtures/rich-entries.sql", import.meta.url), "utf8"));
   await db.exec(await readFile(new URL("./fixtures/draft-history.sql", import.meta.url), "utf8"));
   await db.exec(await readFile(new URL("./fixtures/about.sql", import.meta.url), "utf8"));
+  await db.exec(await readFile(new URL("./fixtures/blog-covers.sql", import.meta.url), "utf8"));
   const setup = await readFile(new URL("../supabase/manual/Entry-Setup.sql", import.meta.url), "utf8");
   await db.exec(setup);
   await db.exec(setup);

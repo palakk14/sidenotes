@@ -25,13 +25,13 @@ const photoRow = Node.create({
 
 const mediaBlock = Node.create({
   name: "mediaBlock", group: "block", atom: true, draggable: true,
-  addAttributes: () => ({ id: { default: null }, mime: { default: "" }, width: { default: 100 }, align: { default: "center" }, wrap: { default: false } }),
+  addAttributes: () => ({ id: { default: null }, mime: { default: "" }, width: { default: 100 }, align: { default: "center" }, wrap: { default: false }, cover: { default: false } }),
   renderHTML({ node }) {
     const { id, mime } = node.attrs;
     const src = "/api/media?id=" + encodeURIComponent(id);
     if (mime.startsWith("image/")) {
       const { width, align, wrap } = photoLayout(node.attrs);
-      return ["figure", { style: `width: ${width}%`, "data-align": align, "data-wrap": String(wrap) },
+      return ["figure", { style: `width: ${width}%`, "data-align": align, "data-wrap": String(wrap), "data-cover": String(node.attrs.cover === true) },
         ["img", { src: src + "&thumbnail", alt: "Select photo to resize or align" }]];
     }
     return ["figure", [mime.startsWith("video/") ? "video" : "audio", { src, controls: "", preload: "none" }]];
@@ -44,7 +44,7 @@ export function mediaIds(doc?: JSONContent): string[] {
 }
 
 export function publicDocument(node: JSONContent, ids: string[]): JSONContent {
-  if (node.type === "mediaBlock") return { type: "mediaBlock", attrs: { slot: ids.indexOf(node.attrs?.id), ...photoLayout(node.attrs) } };
+  if (node.type === "mediaBlock") return { type: "mediaBlock", attrs: { slot: ids.indexOf(node.attrs?.id), cover: node.attrs?.cover === true, ...photoLayout(node.attrs) } };
   return node.content ? { ...node, content: node.content.map(child => publicDocument(child, ids)) } : node;
 }
 

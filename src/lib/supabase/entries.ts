@@ -9,7 +9,7 @@ import { searchMetadata, type SearchFields } from "./search";
 export type Entry = SearchFields & {
   id: string; slug: string; title: string; body: string; folder: string;
   date: string; blog: boolean; visibility: "public" | "private";
-  pinned?: boolean; published_at?: string | null;
+  cover?: string; pinned?: boolean; published_at?: string | null;
   hidden_parent: boolean; published: boolean; feed: boolean;
 };
 

@@ -1,3 +1,5 @@
+import Image from "next/image";
+import { excerpt, readingTime } from "@/lib/blog";
 import Link from "next/link";
 import type { ComponentProps, ReactNode } from "react";
 import type { Entry } from "@/lib/supabase/entries";
@@ -10,7 +12,17 @@ export function FolderCard({ href, title, count }: { href: string; title: string
   return <Link href={href}>{title}<small>{count}</small></Link>;
 }
 
-export function FileCard({ entry }: { entry: Entry }) {
+export function FileCard({ entry, blog }: { entry: Entry; blog?: boolean }) {
+  if (blog) return <Link className="blog-card" href={`/entries/${entry.slug}`}>
+    {entry.cover && <Image className="blog-cover" unoptimized width={360} height={270}
+      src={`/api/media?id=${entry.cover}&thumbnail`} alt="" />}
+    <span className="blog-summary">
+      <small>{entry.date} · {readingTime(entry.body)}{!entry.published && " · Draft"}</small>
+      <strong>{entry.pinned && <span aria-label="Pinned">★ </span>}{entry.title}</strong>
+      {entry.body.trim() && <span className="blog-excerpt">{excerpt(entry.body)}</span>}
+      <em>{entry.folder}{entry.tags?.map(tag => <span key={tag}> #{tag}</span>)}</em>
+    </span>
+  </Link>;
   return (
     <Link href={`/entries/${entry.slug}`}>
       <small>{entry.date}</small>

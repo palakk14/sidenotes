@@ -56,10 +56,10 @@ export function EntryList({ items, owner, blog }: { items: Entry[]; owner: boole
       {kind && <button className="active-folder" onClick={() => setKind("")}>{kind} ×</button>}
       {pinned && <button className="active-folder" onClick={() => setPinned(false)}>★ Pinned ×</button>}
       {!items.length ? <PaperState message="No entries yet." /> : results.length ? (
-        <ul className="index-list">
+        <ul className={blog ? "index-list blog-index" : "index-list"}>
           {results.map(entry => <li key={entry.slug}>{owner
-            ? <EntryPrivacy entry={entry}><FileCard entry={entry} /></EntryPrivacy>
-            : <FileCard entry={entry} />}</li>)}
+            ? <EntryPrivacy entry={entry}><FileCard entry={entry} blog={blog} /></EntryPrivacy>
+            : <FileCard entry={entry} blog={blog} />}</li>)}
         </ul>
       ) : <NoMatches clear={() => { setQuery(""); setFolder(""); setKind(""); setPinned(false); }} />}
     </>

@@ -1,3 +1,4 @@
+import { readingTime } from "@/lib/blog";
 import { DraftHistory } from "../../draft-history";
 import { createClient } from "@/lib/supabase/server";
 import { RichContent } from "../../rich-content";
@@ -40,11 +41,12 @@ export default async function Entry({ params }: PageProps<"/entries/[slug]">) {
   if (draft) draft.files = files;
   const document = owner ? draft?.document :
     (await client.rpc("published_document", { target: entry.id }, { get: true })).data;
+  const tags = draft?.tags ?? (entry.blog ? entry.tags : []) ?? [];
   const detail = <div className="entry-detail">
     <div className="entry-meta">
       <small>{draft ? new Date(draft.draftDate).toLocaleDateString("en-GB", {
         day: "2-digit", month: "short", timeZone: "UTC",
-      }) : entry.date} · {entry.blog ? "Blog" : "Diary"}</small>
+      }) : entry.date} · {entry.blog ? "Blog · " + readingTime(entry.body) : "Diary"}</small>
       {draft && !entry.published && <small className="draft-label">Unpublished</small>}
     </div>
     <h1>{entry.title}</h1>
@@ -54,7 +56,7 @@ export default async function Entry({ params }: PageProps<"/entries/[slug]">) {
       <DraftHistory id={entry.id} version={draft.version} />
     </div>}
     <RichContent document={document} text={entry.body} files={files} />
-    {draft && draft.tags.length > 0 && <div className="entry-tags">{draft.tags.map(tag => <span key={tag}>#{tag}</span>)}</div>}
+    {tags.length > 0 && <div className="entry-tags">{tags.map(tag => <span key={tag}>#{tag}</span>)}</div>}
     <div className="book-links">
       <Link href="/archives">My Archives</Link>
       <Link href="/entries">All entries</Link>

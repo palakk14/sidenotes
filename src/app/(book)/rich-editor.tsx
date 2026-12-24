@@ -8,7 +8,8 @@ import { Library } from "./media-picker";
 import { useState } from "react";
 import { extensions, photoLayout, plainDocument, safeLink } from "@/lib/rich-text";
 
-export function RichEditor({ initial, text, plain, expanded, toggle, onEdit, status }: {
+export function RichEditor({ initial, text, plain, expanded, toggle, onEdit, status, blog }: {
+  blog: boolean;
   onEdit: () => void; status: string;
   initial?: JSONContent; text: string; plain: boolean; expanded: boolean; toggle: () => void;
 }) {
@@ -42,6 +43,17 @@ export function RichEditor({ initial, text, plain, expanded, toggle, onEdit, sta
     const split = mode === "split";
     const tr = editor.state.tr.replaceWith(start, end, split ? children : editor.schema.nodes.photoRow.create(null, children));
     editor.view.dispatch(tr.setSelection(NodeSelection.create(tr.doc, start + (split ? 0 : 1))));
+    editor.commands.focus();
+  }
+  function toggleCover() {
+    if (!editor || !photo) return;
+    const tr = editor.state.tr;
+    editor.state.doc.descendants((node, pos) => {
+      if (node.type.name !== "mediaBlock") return;
+      const selected = pos === from && !media?.cover;
+      if (node.attrs.cover !== selected) tr.setNodeAttribute(pos, "cover", selected);
+    });
+    editor.view.dispatch(tr.setSelection(NodeSelection.create(tr.doc, from)));
     editor.commands.focus();
   }
   function resize(width: number) {
@@ -112,6 +124,7 @@ export function RichEditor({ initial, text, plain, expanded, toggle, onEdit, sta
             resize(event.target.valueAsNumber)} />
         <output>{photo.width}%</output>
       </label>
+      {blog && tool("Use as cover", media?.cover ? "✓ Cover" : "Use as cover", toggleCover, !!media?.cover)}
       {row ? <>
         {row.childCount === 2 && tool("Swap photos", "Swap", () => arrange("swap"))}
         {tool("Separate photos", "Separate", () => arrange("split"))}

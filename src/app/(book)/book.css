@@ -538,3 +538,20 @@ main.book {
 .close-draft button { cursor:pointer; font:bold .92rem Arial,sans-serif; }
 .close-draft .paper-button { width:auto; }
 .close-draft .discard-edits { min-height:42px; text-decoration:underline; text-underline-offset:4px; }
+
+.blog-index .blog-card { gap:clamp(1rem,3vw,2rem); padding-block:1.6rem; align-items:center; }
+.blog-index .blog-cover { flex:none; width:29%; aspect-ratio:4/3; object-fit:cover; border:6px solid #fffcf7; box-shadow:1px 3px 8px #35122238; transform:rotate(-2deg); }
+.blog-index .blog-summary { min-width:0; flex:1; display:grid; gap:.45rem; overflow-wrap:anywhere; }
+.blog-summary strong { font:italic bold clamp(1.35rem,2.3vw,1.7rem)/1.14 Georgia,serif; color:#89153f; letter-spacing:-.03em; }
+.blog-index .blog-excerpt { font:1rem/1.5 Georgia,serif; color:var(--ink); }
+.blog-index em { line-height:1.7; margin:0; }
+.blog-index em span { color:#91143f; text-transform:none; letter-spacing:normal; font-size:.82rem; }
+.book .blog-index .blog-card:is(:hover,:focus-visible) { text-decoration:none; }
+.blog-card:is(:hover,:focus-visible) strong { text-decoration:underline; text-underline-offset:4px; }
+.writing-area figure[data-cover=true] { position:relative; }
+.writing-area figure[data-cover=true]::after { content:"Cover"; position:absolute; top:5px; left:5px; background:#ffe5ed; color:#781337; font:bold .75rem Arial,sans-serif; padding:.3rem .6rem; border-radius:12px; pointer-events:none; }
+@media(max-width:560px) {
+  .blog-index .blog-card { flex-direction:column; align-items:stretch; }
+  .blog-index .blog-cover { width:100%; aspect-ratio:2/1; transform:rotate(-1deg); }
+  .blog-index .blog-summary:last-child { margin-left:0; }
+}
