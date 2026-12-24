@@ -149,3 +149,30 @@
   display:block; width:fit-content; margin:0 0 1rem; font-size:.95rem;
 }
 #blogs > a { grid-column:1/-1; justify-self:start; }
+
+.about-copy { overflow-wrap:anywhere; }
+.about-copy p { white-space:pre-wrap; }
+.about-copy a + a { margin-left:1.4rem; }
+.about-copy .profile-photo { width:min(100%,230px); background:#fff; padding:10px 10px 16px; box-shadow:2px 4px 12px #56241130; margin:1.4rem auto; rotate:3deg; }
+.profile-photo img { width:100%; height:auto; }
+.profile-photo figcaption { text-align:center; font:1.2rem var(--ink-script); margin-top:.6rem; }
+.about-tools { max-width:800px; margin:1.6rem auto 0; display:flex; align-items:center; gap:1rem; color:#781337; font-size:.9rem; }
+.about-tools button,.profile-editor button { cursor:pointer; color:#781337; font:bold .88rem Arial,sans-serif; padding:.5rem .7rem; border-radius:1rem; }
+.about-tools button { border:1px dashed #bb6489; background:#fff4f7; }
+.about-tools button:hover,.profile-editor button:hover { background:#ffe3ee; }
+.profile-editor button:disabled { opacity:.4; cursor:default; }
+.folder-dialog:has(.profile-editor) { width:min(97vw,780px); max-height:96dvh; }
+.folder-dialog:has(.profile-editor) > div { grid-template-columns:minmax(0,1fr); }
+.profile-editor { display:grid; grid-template-columns:minmax(0,1fr); gap:.9rem; font:.95rem Arial,sans-serif; color:#781337; }
+.profile-blocks,.profile-preview { max-height:54dvh; overflow:auto; overscroll-behavior:contain; scrollbar-width:thin; }
+.profile-block { padding:.6rem .5rem; border-bottom:1px dashed #bd7790; }
+.profile-block[data-hidden=true] { background:#f3eae6; }
+.profile-block > div,.profile-actions { display:flex; align-items:center; flex-wrap:wrap; }
+.profile-actions { justify-content:center; gap:.4rem; }
+.profile-block strong { margin-right:auto; }
+.profile-block button[aria-label] { font-size:1.15rem; }
+.profile-editor :is(input,textarea,select) { display:block; width:100%; background:#fffdf8; border:1px solid #d8a1ad; border-radius:9px; color:var(--ink); padding:.6rem; font:1rem/1.4 Georgia,serif; resize:vertical; margin-top:.35rem; }
+.profile-preview { padding:1.5rem .8rem; color:var(--ink); }
+.profile-preview .about-copy h2 { font-size:clamp(2rem,5vw,3.6rem); }
+.profile-preview .about-copy p { font:1.3rem/1.45 var(--ink-script); }
+.profile-preview .about-copy a { color:var(--berry); pointer-events:none; margin-top:1rem; }

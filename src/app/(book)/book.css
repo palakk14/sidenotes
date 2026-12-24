@@ -522,3 +522,19 @@ main.book {
   main.book:has(.entry-detail) { padding-inline:3vw; padding-bottom:1rem; }
   .folder-dialog:has(.entry-preview) { padding-inline:6px; }
 }
+
+.save-state { font:normal .8rem/1.35 Arial,sans-serif; padding-inline:.6rem; overflow-wrap:anywhere; }
+.history-link,.draft-conflict button { color:#871542; cursor:pointer; font:bold .9rem Arial,sans-serif; text-decoration:underline; text-underline-offset:3px; }
+.draft-conflict,.draft-history { display:grid; gap:.8rem; color:#781337; overflow-wrap:anywhere; }
+.draft-conflict { padding:.9rem; background:#ffe9ef; border:1px dashed #bd7790; }
+.folder-dialog:has(.draft-history) > div { grid-template-columns:minmax(0,1fr); }
+.draft-history { max-height:60dvh; overflow:auto; font:.95rem/1.45 Georgia,serif; }
+.revision-row { display:grid; gap:.35rem; padding:.8rem; text-align:left; border-bottom:1px dashed #bd7790; cursor:pointer; }
+.revision-row:hover,.revision-row:focus-visible { background:#ffe9ef; }
+.revision-row small { font:.75rem Arial,sans-serif; }
+
+.close-draft { color:#781337; text-align:center; font:1rem/1.5 Georgia,serif; }
+.close-draft > div { display:flex; align-items:center; justify-content:center; flex-wrap:wrap; gap:.75rem 1.25rem; margin-top:1.25rem; }
+.close-draft button { cursor:pointer; font:bold .92rem Arial,sans-serif; }
+.close-draft .paper-button { width:auto; }
+.close-draft .discard-edits { min-height:42px; text-decoration:underline; text-underline-offset:4px; }

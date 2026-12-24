@@ -8,13 +8,15 @@ import { Library } from "./media-picker";
 import { useState } from "react";
 import { extensions, photoLayout, plainDocument, safeLink } from "@/lib/rich-text";
 
-export function RichEditor({ initial, text, plain, expanded, toggle }: {
+export function RichEditor({ initial, text, plain, expanded, toggle, onEdit, status }: {
+  onEdit: () => void; status: string;
   initial?: JSONContent; text: string; plain: boolean; expanded: boolean; toggle: () => void;
 }) {
   const [picker, showPicker] = useState<"insert" | "beside" | null>(null);
   const [link, setLink] = useState<string>();
   const [invalid, setInvalid] = useState(false);
   const editor = useEditor({
+    onUpdate: onEdit,
     extensions, immediatelyRender: false, shouldRerenderOnTransaction: true,
     content: initial ?? plainDocument(text),
     editorProps: { attributes: { class: "note-prose", role: "textbox", "aria-label": "Content", "aria-multiline": "true" } },
@@ -73,6 +75,7 @@ export function RichEditor({ initial, text, plain, expanded, toggle }: {
     <input type="hidden" name={plain ? "text" : "document"} value={plain ? editor.getText({ blockSeparator: "\n" }) : JSON.stringify(editor.getJSON())} />
     <div className="writing-header">
       <span>Content</span>
+      <span className="save-state" role="status">{status}</span>
       <button type="button" aria-expanded={expanded} onMouseDown={event => event.preventDefault()}
         onClick={() => { toggle(); editor.commands.focus(); }}>
         <svg aria-hidden="true" viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.7">

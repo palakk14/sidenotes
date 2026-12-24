@@ -1,3 +1,5 @@
+import { About } from "./about";
+import { createClient } from "@/lib/supabase/server";
 import { IdentityPrompt } from "./identity-prompt";
 import Link from "next/link";
 import { ArchivePreview } from "./archive-preview";
@@ -19,18 +21,14 @@ function Notes({ items }: { items: Entry[] }) {
 }
 
 export async function Chapters() {
-  const { entries } = await readEntries(true);
+  const db = await createClient(true);
+  const [{ entries, owner }, { data: profile }] = await Promise.all([
+    readEntries(true), db.rpc("read_about", {}, { get: true }),
+  ]);
   return (
     <ScrollReveal>
-      <section id="about">
-        <div className="about-copy">
-          <small>01 / About Me</small>
-          <h2>Hi, I’m Palak.</h2>
-          <p>Welcome to Side Notes, my little corner for photographs, half-filled notebooks and songs I keep playing on repeat.</p>
-          <p>Right now I’m building <em>Side Notes</em>, collecting old movie tickets and watching ’90s rom-coms.</p>
-          <a href="#recent-entries">Read my latest entries ↓</a>
-        </div>
-      </section>
+      <About published={profile?.published} draft={owner ? profile?.draft : undefined}
+        version={owner ? profile?.version : undefined} owner={owner} />
       <section id="diary">
         <div id="recent-entries">
           <small>02 / Diary</small>

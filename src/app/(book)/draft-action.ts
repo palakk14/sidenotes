@@ -8,7 +8,8 @@ import { destinations, uuid } from "@/lib/supabase/folders";
 import { getOwner } from "@/lib/supabase/owner";
 import { createClient } from "@/lib/supabase/server";
 
-export async function saveDraft(form: FormData) {
+type Saved = { id: string; slug: string; version: string };
+export async function saveDraft(form: FormData, auto = false): Promise<{ saved?: Saved; error?: string; conflict?: boolean }> {
   if (!(await getOwner())) return { error: "Sign in again before saving." };
   const title = String(form.get("title") ?? "").trim();
   if (!title || title.length > 160 || title.includes("/")) {
@@ -19,7 +20,7 @@ export async function saveDraft(form: FormData) {
     .map(tag => tag.trim()).filter(Boolean))];
   const db = await createClient();
   const media = [...new Set(form.getAll("media").map(String))];
-  const changed = form.has("mediaChanged");
+
   let text = String(form.get("text") ?? "");
   let document;
   if (form.get("editor") !== "scrapbook") {
@@ -43,22 +44,44 @@ export async function saveDraft(form: FormData) {
       text = doc.textBetween(0, doc.content.size, "\n", "\n");
     } catch { return { error: "Check the formatting and link addresses before saving." }; }
   }
-  const { data, error } = await db.rpc(document ? "save_rich_entry" : changed ? "save_draft_with_media" : "save_entry_draft", {
-    ...((document || changed) && { p_media: media }),
-    ...(document && { p_document: document }),
+  const { data, error } = await db.rpc("save_versioned_draft", {
+    p_media: media, p_document: document ?? null,
+    p_version: form.get("version"), p_token: form.get("token"), p_auto: auto,
     p_id: form.get("id"), p_parent: form.get("parent"), p_title: title,
     p_text: text, p_date: form.get("date"),
     p_tags: tags, p_visibility: form.get("visibility"),
     p_editor: form.get("editor") ?? "standard", p_blog: form.get("blog") === "on",
   });
+  if (error?.code === "PT409") return { conflict: true, error: "A newer version exists. Your edits are still here. Save a private copy or reopen the latest draft." };
   if (error?.code === "23503") return { error: "An attachment is unavailable. Remove it and try again." };
-  if (document && error?.code === "PGRST202") return { error: "Run the rich entries SQL update to save formatted drafts." };
-  if (changed && error?.code === "PGRST202") return { error: "Run the entry media migration before attaching files." };
-  if (error || !data) return { error: error?.code === "PGRST202"
-    ? "Draft saving needs the entry drafts SQL update."
+  if (error || !data?.version) return { error: error?.code === "PGRST202"
+    ? "Run the autosave and draft history SQL update to save drafts."
     : "Couldn’t save this draft. Check your folder and try again." };
+  if (!auto) revalidatePath("/", "layout");
+  return { saved: data };
+}
+
+export type Revision = { id: string; saved_at: string; title: string; excerpt: string };
+export async function listRevisions(id: string): Promise<Revision[]> {
+  const db = await createClient();
+  if (!await getOwner(db)) throw new Error("Sign in again.");
+  const { data, error } = await db.rpc("draft_history", { target: id }, { get: true });
+  if (error) throw new Error("History unavailable.");
+  return data;
+}
+
+export async function restoreRevision(id: string, version: string, revision: string) {
+  const db = await createClient();
+  if (!await getOwner(db) || !uuid.test(revision)) return "Unable to restore.";
+  const { error } = await db.rpc("save_versioned_draft", {
+    p_id: id, p_version: version, p_restore: revision, p_auto: false, p_token: null,
+    p_parent: null, p_title: null, p_text: null, p_date: null, p_tags: null,
+    p_visibility: null, p_editor: null, p_blog: false, p_media: null, p_document: null,
+  });
+  if (error?.code === "PT409") return "The draft changed. Reload before restoring.";
+  if (error?.code === "23503") return "This version uses media that has been deleted.";
+  if (error) return "Couldn’t restore this version.";
   revalidatePath("/", "layout");
-  return { slug: String(data) };
 }
 
 export async function publishDraft(id: string, version: string, expectedTitle: string, hidden: boolean) {

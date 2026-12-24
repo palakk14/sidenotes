@@ -10,7 +10,7 @@ import { PrivateLock } from "./ui";
 
 type FileItem = Media & { visibility?: string };
 
-export function MediaPicker({ initial }: { initial: string[] }) {
+export function MediaPicker({ initial, onEdit }: { initial: string[]; onEdit: () => void }) {
   const [ids, setIds] = useState(initial);
   const [changed, setChanged] = useState(false);
   const [open, setOpen] = useState(false);
@@ -19,13 +19,13 @@ export function MediaPicker({ initial }: { initial: string[] }) {
     {changed && <input type="hidden" name="mediaChanged" value="1" />}
     {ids.map((id, index) => <span key={id}>
       <input type="hidden" name="media" value={id} />
-      <button type="button" onClick={() => { setChanged(true); setIds(ids.filter(x => x !== id)); }}>
+      <button type="button" onClick={() => { onEdit(); setChanged(true); setIds(ids.filter(x => x !== id)); }}>
         {files.find(f => f.id === id)?.original_name ?? "Attachment " + (index + 1)} ×
       </button>
     </span>)}
     <button type="button" aria-haspopup="dialog" onClick={() => setOpen(true)}>Attach media</button>
     {open && createPortal(<Library ids={ids} dismiss={() => setOpen(false)} apply={(selection, library) => {
-      setChanged(true); setIds(selection); setFiles(library); setOpen(false);
+      onEdit(); setChanged(true); setIds(selection); setFiles(library); setOpen(false);
     }} />, document.body)}
   </div>;
 }

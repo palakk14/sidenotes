@@ -1,3 +1,4 @@
+import { DraftHistory } from "../../draft-history";
 import { createClient } from "@/lib/supabase/server";
 import { RichContent } from "../../rich-content";
 
@@ -50,6 +51,7 @@ export default async function Entry({ params }: PageProps<"/entries/[slug]">) {
     {draft && <div className="entry-actions">
       <EntryEditor entry={draft} />
       <EntryPreview entry={draft} files={files} />
+      <DraftHistory id={entry.id} version={draft.version} />
     </div>}
     <RichContent document={document} text={entry.body} files={files} />
     {draft && draft.tags.length > 0 && <div className="entry-tags">{draft.tags.map(tag => <span key={tag}>#{tag}</span>)}</div>}
